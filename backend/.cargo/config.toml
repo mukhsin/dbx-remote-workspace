@@ -1,0 +1,6 @@
+# aws-lc-sys (via russh's default crypto backend) needs an assembler for its
+# MSVC build; this env var switches it to the prebuilt NASM objects bundled in
+# the crate. Same setting the reference plugin's CI uses (repos/dbx-plugin-ssh
+# .github/workflows/ci.yml); harmless on every other OS.
+[env]
+AWS_LC_SYS_PREBUILT_NASM = "1"

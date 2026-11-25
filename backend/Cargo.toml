@@ -7,14 +7,26 @@ description = "DBX Remote Workspace sidecar: SSH/SFTP files, remote editor, log 
 
 [dependencies]
 dbx-plugin-sdk = { version = "0.1.0", path = "../third_party/dbx-plugin-sdk" }
-serde = { version = "1", features = ["derive"] }
+# SSH engine versions mirror the audited reference plugin (repos/dbx-plugin-ssh
+# backend/Cargo.toml): one russh engine for the whole plugin. russh-sftp is
+# pinned now so M2's SFTP work compiles against the same tree the dial/auth
+# code was extracted against.
+russh = { version = "0.62", features = ["des"] }
+russh-sftp = "3"
 serde_json = "1"
+tokio = { version = "1", features = ["full"] }
 
 # The SDK is not published to crates.io. Vendor it under third_party/ and pin
 # every transitive reference back to our copy (pattern from the audited
 # reference plugin, see AUDIT.md).
 [patch.crates-io]
 dbx-plugin-sdk = { path = "../third_party/dbx-plugin-sdk" }
+
+[dev-dependencies]
+# Known-hosts TOFU tests need throwaway stores.
+tempfile = "3"
+# Test-only key generation; rand 0.10 already rides the tree via russh.
+rand = "0.10"
 
 [[bin]]
 name = "dbx-plugin-dbx-remote-workspace"
