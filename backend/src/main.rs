@@ -7,6 +7,7 @@
 // MCP/local-shell/telnet/serial/vnc/rdp boot branches are cut.
 
 mod model;
+mod security;
 mod sessions;
 mod ssh;
 
