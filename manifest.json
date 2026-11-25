@@ -1,0 +1,172 @@
+{
+  "$schema": "https://raw.githubusercontent.com/t8y2/dbx/plugin-sdk-v1/plugins/manifest.schema.json",
+  "manifest_version": 1,
+  "id": "io.github.mukhsin.remote-workspace",
+  "name": "DBX Remote Workspace",
+  "version": "0.1.0",
+  "publisher": "mukhsin",
+  "description": "SSH/SFTP file manager, remote editor, and log explorer in one DBX workbench.",
+  "icon": "assets/plugin.svg",
+  "engines": {
+    "dbx": ">=0.6.59",
+    "host_api": ">=1.0.0"
+  },
+  "permissions": ["host.events", "host.binary", "host.storage", "host.workbench"],
+  "entrypoints": {
+    "backend": {
+      "transport": "stdio-framed",
+      "executable": "bin/dbx-plugin-dbx-remote-workspace"
+    },
+    "ui": {
+      "root": "ui",
+      "entry": "ui/index.html"
+    }
+  },
+  "contributions": [
+    {
+      "type": "connection-provider",
+      "id": "io.github.mukhsin.remote-workspace.connection",
+      "label": "Remote Workspace connection",
+      "icon": "assets/plugin.svg",
+      "database_type": "remote-workspace",
+      "description": "Manage a remote server over SSH/SFTP: files, editor, logs.",
+      "fields": [
+        {
+          "key": "display_name",
+          "label": "Connection name",
+          "type": "text",
+          "default": "Remote Workspace",
+          "binding": "name",
+          "required": true
+        },
+        {
+          "key": "host",
+          "label": "SSH host",
+          "type": "text",
+          "placeholder": "10.0.0.10",
+          "binding": "host",
+          "required": true
+        },
+        {
+          "key": "port",
+          "label": "Port",
+          "type": "number",
+          "default": 22,
+          "binding": "port"
+        },
+        {
+          "key": "username",
+          "label": "Username",
+          "type": "text",
+          "binding": "username",
+          "required": true
+        },
+        {
+          "key": "auth_method",
+          "label": "Authentication",
+          "type": "select",
+          "options": [
+            { "label": "Password", "value": "password" },
+            { "label": "Private key", "value": "key" }
+          ],
+          "default": "password",
+          "binding": "config"
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "type": "password",
+          "binding": "secret",
+          "visible_when": { "field": "auth_method", "one_of": ["password"] }
+        },
+        {
+          "key": "key_path",
+          "label": "Private key file",
+          "type": "text",
+          "binding": "config",
+          "picker": { "kind": "file", "accept": [".pem", ".key"], "content_field": "key_content" },
+          "visible_when": { "field": "auth_method", "one_of": ["key"] }
+        },
+        {
+          "key": "key_content",
+          "label": "Private key content",
+          "type": "textarea",
+          "binding": "secret",
+          "visible_when": { "field": "auth_method", "one_of": ["key"] }
+        },
+        {
+          "key": "passphrase",
+          "label": "Key passphrase (optional)",
+          "type": "password",
+          "binding": "secret",
+          "visible_when": { "field": "auth_method", "one_of": ["key"] }
+        },
+        {
+          "key": "default_remote_path",
+          "label": "Default remote path",
+          "type": "text",
+          "default": "/",
+          "binding": "config"
+        }
+      ],
+      "workbench": "io.github.mukhsin.remote-workspace.workbench",
+      "capabilities": ["test", "connect", "disconnect"]
+    },
+    {
+      "type": "workbench",
+      "id": "io.github.mukhsin.remote-workspace.workbench",
+      "label": "Remote Workspace Workbench",
+      "description": "Files, Logs, and Editor tabs for one SSH connection."
+    }
+  ],
+  "localizations": {
+    "en": {
+      "name": "DBX Remote Workspace",
+      "description": "SSH/SFTP file manager, remote editor, and log explorer in one DBX workbench.",
+      "contributions": {
+        "io.github.mukhsin.remote-workspace.connection": {
+          "label": "Remote Workspace connection",
+          "fields": {
+            "display_name": { "label": "Connection name" },
+            "host": { "label": "SSH host" },
+            "port": { "label": "Port" },
+            "username": { "label": "Username" },
+            "auth_method": { "label": "Authentication" },
+            "password": { "label": "Password" },
+            "key_path": { "label": "Private key file" },
+            "key_content": { "label": "Private key content" },
+            "passphrase": { "label": "Key passphrase (optional)" },
+            "default_remote_path": { "label": "Default remote path" }
+          }
+        },
+        "io.github.mukhsin.remote-workspace.workbench": {
+          "label": "Remote Workspace Workbench"
+        }
+      }
+    },
+    "id": {
+      "name": "DBX Remote Workspace",
+      "description": "Manajer file SSH/SFTP, editor remote, dan penjelajah log dalam satu workbench DBX.",
+      "contributions": {
+        "io.github.mukhsin.remote-workspace.connection": {
+          "label": "Koneksi Remote Workspace",
+          "fields": {
+            "display_name": { "label": "Nama koneksi" },
+            "host": { "label": "Host SSH" },
+            "port": { "label": "Port" },
+            "username": { "label": "Nama pengguna" },
+            "auth_method": { "label": "Autentikasi" },
+            "password": { "label": "Kata sandi" },
+            "key_path": { "label": "File kunci privat" },
+            "key_content": { "label": "Isi kunci privat" },
+            "passphrase": { "label": "Frasa sandi kunci (opsional)" },
+            "default_remote_path": { "label": "Path remote default" }
+          }
+        },
+        "io.github.mukhsin.remote-workspace.workbench": {
+          "label": "Workbench Remote Workspace"
+        }
+      }
+    }
+  }
+}

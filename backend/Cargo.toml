@@ -1,0 +1,21 @@
+[package]
+name = "dbx-plugin-dbx-remote-workspace"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "DBX Remote Workspace sidecar: SSH/SFTP files, remote editor, log explorer"
+
+[dependencies]
+dbx-plugin-sdk = { version = "0.1.0", path = "../third_party/dbx-plugin-sdk" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The SDK is not published to crates.io. Vendor it under third_party/ and pin
+# every transitive reference back to our copy (pattern from the audited
+# reference plugin, see AUDIT.md).
+[patch.crates-io]
+dbx-plugin-sdk = { path = "../third_party/dbx-plugin-sdk" }
+
+[[bin]]
+name = "dbx-plugin-dbx-remote-workspace"
+path = "src/main.rs"
