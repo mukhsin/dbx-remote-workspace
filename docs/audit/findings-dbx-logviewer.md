@@ -1,6 +1,6 @@
 # Explorer findings: dbx-logviewer
 
-Repo: `repos/dbx-logviewer` (yxlongery/dbx-logviewer v0.2.1, Apache-2.0, ~3.4k LOC, single squashed commit `28350ac` in this clone). A DBX plugin: Rust sidecar backend + buildless single-file vanilla-JS frontend, for browsing/searching/tailing `.log`/`.out` files either locally (DBX container filesystem) or over SSH/SFTP.
+Repo: `D:\Code\dbx-remote-workspace-refs\repos\dbx-logviewer` (yxlongery/dbx-logviewer v0.2.1, Apache-2.0, ~3.4k LOC, single squashed commit `28350ac` in this clone). A DBX plugin: Rust sidecar backend + buildless single-file vanilla-JS frontend, for browsing/searching/tailing `.log`/`.out` files either locally (DBX container filesystem) or over SSH/SFTP.
 
 ## Components Found
 

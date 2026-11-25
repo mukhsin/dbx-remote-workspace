@@ -104,7 +104,7 @@ Layout empat area: toolbar, browser local di kiri, browser remote di kanan, tran
 
 ### Format log nyata yang jadi target
 
-Dua sampel dari server kantor mengkalibrasi parser. Angka diukur dari sampel dengan grep dan wc.
+Dua sampel dari server kantor mengkalibrasi parser. Angka diukur dari sampel dengan grep dan wc. Sampel mentah tersimpan di `D:\Code\dbx-remote-workspace-refs\log-sample\` (hostlogic.log, sibs-profiler.log), di luar repo karena berisi log produksi; jangan di-commit.
 
 | File | Baris | Entri | Baris lanjutan | Level |
 | --- | --- | --- | --- | --- |

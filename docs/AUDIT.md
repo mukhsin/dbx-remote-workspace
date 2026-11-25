@@ -1,6 +1,8 @@
 # AUDIT, technical spike DBX Remote Workspace
 
-Tanggal: 2026-11-25. Metode: dua repositori referensi di-clone shallow ke `repos/`, diaudit dua explorer paralel (GLM-5.3 thinking high), disintesis satu explainer (GLM-5.3 thinking high), lalu direview dan disetujui di thread utama. Temuan mentah: `audit/findings-dbx-plugin-ssh.md` dan `audit/findings-dbx-logviewer.md`. Requirement: `REQUIREMENTS.md` v1.4.
+Tanggal: 2026-11-25. Metode: dua repositori referensi di-clone shallow, diaudit dua explorer paralel (GLM-5.3 thinking high), disintesis satu explainer (GLM-5.3 thinking high), lalu direview dan disetujui di thread utama. Temuan mentah: `docs/audit/findings-dbx-plugin-ssh.md` dan `docs/audit/findings-dbx-logviewer.md`. Requirement: `docs/REQUIREMENTS.md` v1.4.
+
+Lokasi clone referensi: `D:\Code\dbx-remote-workspace-refs\repos\dbx-plugin-ssh` dan `D:\Code\dbx-remote-workspace-refs\repos\dbx-logviewer` (dipindah dari scratch C: pada 2026-11-26). Semua path `repos/...` di dokumen ini merujuk ke folder itu.
 
 Ringkasan bahasa Indonesia: kedua repo menyelesaikan dua sisi kebutuhan kita di skala sangat berbeda. dbx-plugin-ssh (MIT, ~95 ribu baris Rust plus ~75 ribu baris TS/Vue) menyumbang SDK sidecar yang bisa di-vendor, engine SSH/SFTP yang ter-hardening, dan protokol transfer binary yang teruji. dbx-logviewer (Apache-2.0, ~3,4 ribu baris) menyumbang path guard, line filter, dan tail engine yang diekstrak dengan refactor. Dua frontend ditulis ulang untuk Svelte 5. Tiga koreksi besar pada rencana kita: klaim 4 MiB di requirement salah, SDK tidak ada di crates.io sehingga wajib vendor, dan payload log harus pindah ke binary channel.
 
@@ -102,7 +104,7 @@ sequenceDiagram
 
 ## Where things live
 
-repos/dbx-plugin-ssh (start here):
+D:\Code\dbx-remote-workspace-refs\repos\dbx-plugin-ssh (start here):
 
 - `shared/sdk/rust/dbx-plugin-sdk/src/lib.rs`, the whole sidecar protocol (frame format, limits, `ChannelExecutor`, `HostClient`, `PluginEmitter`). Vendored crate, Apache-2.0.
 - `shared/frontend/`, host-bridge normalizers: `binaryEvent.ts` (`data` vs `dataBase64`), `pluginStorage.ts` (host.storage KV, opaque-origin workaround), `themeSync.ts`, `editorTheme.ts`, `hostThemeRuntime.ts`. Pure TS.
@@ -117,7 +119,7 @@ repos/dbx-plugin-ssh (start here):
 - `manifest.json`, `dbx-plugin.toml`, `frontend/build.mjs`, packaging template.
 - Skip wholesale: `backend/vendor/*` (ironrdp), `frontend/vendor/*`, terminal/VNC/RDP/docker/MCP modules, `frontend/src/lib/i18n.ts` strings.
 
-repos/dbx-logviewer:
+D:\Code\dbx-remote-workspace-refs\repos\dbx-logviewer:
 
 - `backend/src/path.rs`, root/safe_join/is_log_name guard (17 tests total across the pure modules).
 - `backend/src/search.rs`, `match_line`, pagination, context expansion, `parse_time_num` (UTC+8 hardwire).

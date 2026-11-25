@@ -1,6 +1,6 @@
 # Explorer findings: dbx-plugin-ssh
 
-Repo audited: `repos/dbx-plugin-ssh` (66 MB, ~40 MB of which is `.git`/vendored crates; source ~95k lines Rust + ~75k lines TS/Vue). Version `0.7.16-beta.1`, MIT, author jinpy666 (jinpy.he). Single squashed release commit, git history gives no extra provenance.
+Repo audited: `D:\Code\dbx-remote-workspace-refs\repos\dbx-plugin-ssh` (66 MB, ~40 MB of which is `.git`/vendored crates; source ~95k lines Rust + ~75k lines TS/Vue). Version `0.7.16-beta.1`, MIT, author jinpy666 (jinpy.he). Single squashed release commit, git history gives no extra provenance.
 
 ## Components Found
 
