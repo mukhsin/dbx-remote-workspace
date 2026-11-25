@@ -4,6 +4,8 @@ Tujuan: menutup skenario acceptance 4 sampai 9 `docs/REQUIREMENTS.md` section 10
 
 Dokumen ini mandiri. Membaca `docs/REQUIREMENTS.md` section 6 dan 10, `docs/AUDIT.md`, `docs/E2E_M1.md` (prosedur lingkungan), dan file ini cukup untuk eksekusi. Konteks keputusan ada di masing-masing dokumen, tidak di percakapan mana pun.
 
+Rencana pengerjaan implementasi M2 (ekstraksi kode, frontend, urutan commit) ada terpisah di `docs/PLAN_M2.md`; dokumen ini khusus pengetesan E2E.
+
 ## Status awal (2026-11-26)
 
 - M1 hijau di level sidecar: 5/5 skenario, bukti `e2e/evidence/m1-scenarios.log`, commit `13d26aa`; perbaikan UI `1ef7821`. `cargo test` (dari `backend/`) hijau.
