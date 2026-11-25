@@ -1,4 +1,4 @@
-import type { DbxPluginApi } from "./types";
+import type { DbxPluginApi } from "../lib/types";
 
 declare global {
   interface Window {

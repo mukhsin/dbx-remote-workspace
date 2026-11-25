@@ -1,6 +1,7 @@
 import { SessionState } from "../lib/types";
 import type { ConnectionProfile, SessionRow } from "../lib/types";
 import * as api from "../services/connection";
+import { pluginApi } from "../services/rpc";
 
 export const connection = $state({
   connectionId: "",
@@ -27,7 +28,7 @@ export function validate(): boolean {
 
 async function resolveConnectionId(): Promise<string> {
   if (connection.connectionId) return connection.connectionId;
-  const context = (await window.dbxPlugin.ready) as { connectionId?: string };
+  const context = (await pluginApi().ready) as { connectionId?: string };
   const id = context?.connectionId?.trim();
   if (!id) throw new Error("No connection id from the host context");
   connection.connectionId = id;
