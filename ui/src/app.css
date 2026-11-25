@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+:root {
+  font-family: var(--ui-font-family, system-ui, sans-serif);
+  color: var(--foreground, #d7d7db);
+  background: var(--background, #131416);
+}
+
+input,
+select,
+textarea {
+  color: var(--foreground, #d7d7db);
+  background: var(--muted, #2a2a2d);
+  border: 1px solid var(--border, rgb(110 110 114 / 28%));
+  border-radius: var(--radius, 6px);
+}
