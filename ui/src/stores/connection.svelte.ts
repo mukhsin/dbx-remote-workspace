@@ -1,8 +1,9 @@
 import { SessionState } from "../lib/types";
-import type { ConnectionProfile } from "../lib/types";
+import type { ConnectionProfile, SessionRow } from "../lib/types";
 import * as api from "../services/connection";
 
 export const connection = $state({
+  connectionId: "",
   profile: {
     displayName: "Remote Workspace",
     host: "",
@@ -15,9 +16,8 @@ export const connection = $state({
     defaultRemotePath: "/",
   } as ConnectionProfile,
   state: SessionState.Closed,
-  sessionId: null as string | null,
-  errorKey: "" as "" | "form.required",
   error: "",
+  errorKey: "" as "" | "form.required",
   busy: false,
 });
 
@@ -25,10 +25,20 @@ export function validate(): boolean {
   return connection.profile.host.trim() !== "" && connection.profile.username.trim() !== "";
 }
 
+async function resolveConnectionId(): Promise<string> {
+  if (connection.connectionId) return connection.connectionId;
+  const context = (await window.dbxPlugin.ready) as { connectionId?: string };
+  const id = context?.connectionId?.trim();
+  if (!id) throw new Error("No connection id from the host context");
+  connection.connectionId = id;
+  return id;
+}
+
 export async function connect(): Promise<void> {
   if (connection.busy || connection.state === SessionState.Connecting) return;
   if (!validate()) {
     connection.state = SessionState.Failed;
+    connection.error = "";
     connection.errorKey = "form.required";
     return;
   }
@@ -37,10 +47,13 @@ export async function connect(): Promise<void> {
   connection.error = "";
   connection.errorKey = "";
   try {
-    const result = await api.connect(connection.profile);
-    connection.sessionId = result.sessionId;
-    const current = await api.status(result.sessionId);
-    connection.state = current.state;
+    const connectionId = await resolveConnectionId();
+    await api.storeProfile(connection.profile, connectionId);
+    await api.connect(connectionId);
+    const result = await api.status(connectionId);
+    const row: SessionRow | undefined = api.rowFor(result, connectionId);
+    connection.state = row?.state ?? SessionState.Connected;
+    if (row?.error) connection.error = row.error;
   } catch (error) {
     connection.state = SessionState.Failed;
     connection.error = error instanceof Error ? error.message : String(error);
@@ -55,13 +68,12 @@ export async function disconnect(): Promise<void> {
   connection.error = "";
   connection.errorKey = "";
   try {
-    if (connection.sessionId) await api.disconnect(connection.sessionId);
+    if (connection.connectionId) await api.disconnect(connection.connectionId);
     connection.state = SessionState.Closed;
   } catch (error) {
     connection.state = SessionState.Failed;
     connection.error = error instanceof Error ? error.message : String(error);
   } finally {
-    connection.sessionId = null;
     connection.busy = false;
   }
 }

@@ -30,10 +30,14 @@ export interface PingResult {
   version: string;
 }
 
-export interface ConnectResult {
-  sessionId: string;
+/** One row of the backend's ssh/status response. */
+export interface SessionRow {
+  connectionId: string;
+  state: SessionState;
+  error?: string;
+  createdAt?: number;
 }
 
 export interface StatusResult {
-  state: SessionState;
+  sessions: SessionRow[];
 }
