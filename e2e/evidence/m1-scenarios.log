@@ -1,0 +1,86 @@
+# E2E M1 evidence, 2026-11-26. Driver output per scenario (password/passphrase/key_content are redacted by the driver).
+# SSH server: podman container openssh-e2e (linuxserver/openssh-server), published 127.0.0.1:2222 only (netstat: 127.0.0.1:2222 LISTENING).
+# Server reachability verified before the scenarios: ssh -i key from Windows (key-auth-ok), sshpass+ssh inside the container (password-auth-ok), ssh-keyscan readable.
+# Host key ED25519 progression: SHA256:wS8pXgzSMnXq02Ns+Iup9Ei3qbL6qEO5k8gDD4Nd9mM (S1..S3a) -> SHA256:vamGm5EUeWtFYzBc9zsfpV4TAvoEZxFjY1GL24vGf4Q (first regeneration, first S3b pass) -> SHA256:L0OETmTxIpOWhsdgC+v+FYGWxkFPlcoNW5S65vFPFCs (second regeneration, this capture pass).
+# cargo test after the runs: 66 passed; 0 failed. No backend code changed.
+===== scenario s1 =====
+[s1] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s1] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (78ms)
+[s1]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s1] -> 2 connection/test {"connection":{"id":"e2e-s1","name":"e2e s1","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s1] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s1] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s1] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:vamGm5EUeWtFYzBc9zsfpV4TAvoEZxFjY1GL24vGf4Q
+[s1]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s1] <- 2 connection/test ok {"message":"SSH handshake, host-key verification, and authentication succeeded","success":true} (146ms)
+[s1] -> 3 connection/connect {"connection":{"id":"e2e-s1","name":"e2e s1","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s1] <- 3 connection/connect ok {"success":true} (1ms)
+[s1] -> 4 ssh/connect {"connectionId":"e2e-s1"}
+[s1] <- 4 ssh/connect ok {"authentication":"password","connectionId":"e2e-s1","createdAt":1795646046,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s1","port":2222,"state":"connected","username":"tester"} (130ms)
+[s1] -> 5 ssh/status {"connectionId":"e2e-s1"}
+[s1] <- 5 ssh/status ok {"sessions":[{"authentication":"password","connectionId":"e2e-s1","createdAt":1795646046,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s1","port":2222,"state":"connected","username":"tester"}]} (1ms)
+[s1] RESULT s1 PASS ΓÇö test sukses; status connected
+===== scenario s2 =====
+[s2] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s2] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (66ms)
+[s2]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s2] -> 2 connection/test {"connection":{"id":"e2e-s2","name":"e2e s2","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"key","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"key_content":"<redacted>","passphrase":"<redacted>"}}}
+[s2] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s2] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s2] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:vamGm5EUeWtFYzBc9zsfpV4TAvoEZxFjY1GL24vGf4Q
+[s2]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s2] <- 2 connection/test ok {"message":"SSH handshake, host-key verification, and authentication succeeded","success":true} (152ms)
+[s2] -> 3 connection/connect {"connection":{"id":"e2e-s2","name":"e2e s2","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"key","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"key_content":"<redacted>","passphrase":"<redacted>"}}}
+[s2] <- 3 connection/connect ok {"success":true} (1ms)
+[s2] -> 4 ssh/connect {"connectionId":"e2e-s2"}
+[s2] <- 4 ssh/connect ok {"authentication":"key","connectionId":"e2e-s2","createdAt":1795646047,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s2","port":2222,"state":"connected","username":"tester"} (140ms)
+[s2] -> 5 ssh/status {"connectionId":"e2e-s2"}
+[s2] <- 5 ssh/status ok {"sessions":[{"authentication":"key","connectionId":"e2e-s2","createdAt":1795646047,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s2","port":2222,"state":"connected","username":"tester"}]} (0ms)
+[s2] RESULT s2 PASS ΓÇö test sukses; status connected (private key)
+===== scenario s3a =====
+[s3a] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s3a] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (69ms)
+[s3a]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s3a] -> 2 connection/connect {"connection":{"id":"e2e-s3a","name":"e2e s3a","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s3a] <- 2 connection/connect ok {"success":true} (0ms)
+[s3a] -> 3 ssh/connect {"connectionId":"e2e-s3a"}
+[s3a] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s3a] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s3a] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:vamGm5EUeWtFYzBc9zsfpV4TAvoEZxFjY1GL24vGf4Q
+[s3a]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s3a] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s3a","createdAt":1795646047,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s3a","port":2222,"state":"connected","username":"tester"} (138ms)
+[s3a]    evidence: fingerprint offered once: SHA256:vamGm5EUeWtFYzBc9zsfpV4TAvoEZxFjY1GL24vGf4Q
+[s3a] -> 4 ssh/disconnect {"connectionId":"e2e-s3a"}
+[s3a] <- 4 ssh/disconnect ok {"connectionId":"e2e-s3a","state":"closed"} (1ms)
+[s3a] -> 5 ssh/connect {"connectionId":"e2e-s3a"}
+[s3a] <- 5 ssh/connect ok {"authentication":"password","connectionId":"e2e-s3a","createdAt":1795646047,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s3a","port":2222,"state":"connected","username":"tester"} (127ms)
+[s3a] RESULT s3a PASS ΓÇö prompt fingerprint muncul sekali, lalu connected; koneksi kedua tanpa prompt (TOFU)
+===== scenario s3b =====
+[s3b] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s3b] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (66ms)
+[s3b]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s3b] -> 2 connection/connect {"connection":{"id":"e2e-s3b","name":"e2e s3b","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s3b] <- 2 connection/connect ok {"success":true} (1ms)
+[s3b] -> 3 ssh/connect {"connectionId":"e2e-s3b"}
+[s3b] sidecar stderr: [ssh] host key CHANGED for 127.0.0.1:2222: Host key for 127.0.0.1:2222 changed (recorded at \\?\C:\Users\mukhsin\AppData\Local\Temp\opencode\e2e-m1\data\c3\known_hosts, line 2). This may indicate a man-in-the-middle attack.
+[s3b] <- 3 ssh/connect ERROR SSH connection failed: Host key for 127.0.0.1:2222 changed (recorded at \\?\C:\Users\mukhsin\AppData\Local\Temp\opencode\e2e-m1\data\c3\known_hosts, line 2). This may indicate a man-in-the-middle attack. (86ms)
+[s3b] -> 4 ssh/status {"connectionId":"e2e-s3b"}
+[s3b] <- 4 ssh/status ok {"sessions":[{"authentication":"password","connectionId":"e2e-s3b","createdAt":1795646065,"defaultRemotePath":"/","error":"SSH connection failed: Host key for 127.0.0.1:2222 changed (recorded at \\\\?\\C:\\Users\\mukhsin\\AppData\\Local\\Temp\\opencode\\e2e-m1\\data\\c3\\known_hosts, line 2). This may indicate a man-in-the-middle attack.","host":"127.0.0.1","name":"e2e s3b","port":2222,"state":"failed","username":"tester"}]} (0ms)
+[s3b] RESULT s3b PASS ΓÇö ditolak tanpa prompt: SSH connection failed: Host key for 127.0.0.1:2222 changed (recorded at \\?\C:\Users\mukhsin\AppData\Local\Temp\opencode\e2e-m1\data\c3\known_hosts, line 2). This may indicate a man-in-the-middle attack.
+===== scenario s4 =====
+[s4] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s4] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (67ms)
+[s4]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s4] -> 2 connection/connect {"connection":{"id":"e2e-s4","name":"e2e s4","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s4] <- 2 connection/connect ok {"success":true} (1ms)
+[s4] -> 3 ssh/connect {"connectionId":"e2e-s4"}
+[s4] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s4] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s4] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:L0OETmTxIpOWhsdgC+v+FYGWxkFPlcoNW5S65vFPFCs
+[s4]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s4] <- 3 ssh/connect ERROR SSH keyboard-interactive authentication was rejected (144ms)
+[s4] -> 4 ssh/status {"connectionId":"e2e-s4"}
+[s4] <- 4 ssh/status ok {"sessions":[{"authentication":"password","connectionId":"e2e-s4","createdAt":1795646066,"defaultRemotePath":"/","error":"SSH keyboard-interactive authentication was rejected","host":"127.0.0.1","name":"e2e s4","port":2222,"state":"failed","username":"tester"}]} (1ms)
+[s4] -> 5 ping {"probe":"alive"}
+[s4] <- 5 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s4] RESULT s4 PASS ΓÇö failed dengan pesan auth: SSH keyboard-interactive authentication was rejected
