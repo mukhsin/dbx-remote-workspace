@@ -1,5 +1,9 @@
 /target
 backend/target
 node_modules
-ui/dist
+/frontend/dist/
+# ui/ is the built UI output (single index.html), not source; the packaging
+# CLI stages ui/ verbatim, so it must stay free of dev-tree content.
+/ui/
+/dist/
 *.local

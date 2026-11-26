@@ -6,12 +6,21 @@ license = "MIT"
 description = "DBX Remote Workspace sidecar: SSH/SFTP files, remote editor, log explorer"
 
 [dependencies]
-dbx-plugin-sdk = { version = "0.1.0", path = "../third_party/dbx-plugin-sdk" }
+# Registry form, not path form: the packaging CLI (dbx-plugin 0.1.3) builds
+# with cargo --locked plus its own --config patch binding dbx-plugin-sdk to
+# the bundled SDK root, so the dependency must come from the registry
+# namespace for that patch to apply.
+dbx-plugin-sdk = { version = "0.1.0" }
 # SSH engine versions mirror the audited reference plugin (repos/dbx-plugin-ssh
 # backend/Cargo.toml): one russh engine for the whole plugin. russh-sftp is
 # pinned now so M2's SFTP work compiles against the same tree the dial/auth
 # code was extracted against.
-russh = { version = "0.62", features = ["des"] }
+# Crypto provider: ring, not russh's aws-lc-rs default. The packaging CLI
+# (dbx-plugin 0.1.3) builds with CARGO_TARGET_DIR under a verbatim \\?\ path,
+# which breaks aws-lc-sys's cl.exe feature probes and then demands NASM;
+# ring builds in that environment without NASM. Feature set otherwise matches
+# the old defaults (flate2, rsa) plus M2's des.
+russh = { version = "0.62", default-features = false, features = ["ring", "rsa", "flate2", "des"] }
 russh-sftp = "3"
 # Entry metadata shaping (sftp/metadata.rs) serializes SftpEntry with derive,
 # mirroring the reference plugin's model.rs.
@@ -25,12 +34,6 @@ tokio = { version = "1", features = ["full"] }
 # base64; staging names take uuid v4 ids (reference versions, MIT extraction).
 base64 = "0.23"
 uuid = { version = "1", features = ["v4"] }
-
-# The SDK is not published to crates.io. Vendor it under third_party/ and pin
-# every transitive reference back to our copy (pattern from the audited
-# reference plugin, see AUDIT.md).
-[patch.crates-io]
-dbx-plugin-sdk = { path = "../third_party/dbx-plugin-sdk" }
 
 [dev-dependencies]
 # Known-hosts TOFU tests need throwaway stores.

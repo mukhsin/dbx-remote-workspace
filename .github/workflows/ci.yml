@@ -39,21 +39,22 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: ui
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v7
-      # ui/pnpm-lock.yaml + "packageManager": "pnpm@10.0.0" decide the
+      # frontend/pnpm-lock.yaml + "packageManager": "pnpm@10.0.0" decide the
       # toolchain; the action picks the version from that field. The action
       # reads the ROOT package.json by default (working-directory does not
-      # affect uses:), so the path is given explicitly.
+      # affect uses:), so the path is given explicitly. ui/ is build output
+      # (M5 U6 moved the dev tree to frontend/); the build step regenerates it.
       - uses: pnpm/action-setup@v6
         with:
-          package_json_file: ui/package.json
+          package_json_file: frontend/package.json
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: ui/pnpm-lock.yaml
+          cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
       - run: pnpm test

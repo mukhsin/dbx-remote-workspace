@@ -1,0 +1,54 @@
+# M5 U6 packaging evidence, 2026-11-27. Artifact: dist/io.github.mukhsin.remote-workspace-0.1.0-windows-x64.dbxp (3783936 bytes, 3.61 MB), unsigned review candidate.
+# Packaging requires DBX_PLUGIN_SDK_ROOT=<repo>/third_party: the CLI (0.1.3) otherwise injects its bundled stock SDK, which lacks the M1 vendored SDK's user-input APIs.
+# Config changes this unit made to make packaging possible (details in the report): backend/Cargo.toml registry-form SDK dep + ring crypto provider; third_party/sdk layout move (git mv, history kept); root .cargo/config.toml bare-build patch; ui/ -> built-output dir, source moved to frontend/ (matches dbx-plugin-ssh layout); .gitignore gains /ui/, /dist/, /frontend/dist/.
+
+===== step 1: cd frontend && bun run build =====
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 10.62s[39m
+Wrote self-contained plugin UI to D:\Code\dbx-remote-workspace\ui\index.html
+
+===== step 2: DBX_PLUGIN_SDK_ROOT set, dbx-plugin package . =====
+Building: Rust backend
+    Finished `release` profile [optimized] target(s) in 2m 17s
+Packaging: \\?\D:\Code\dbx-remote-workspace\dist\io.github.mukhsin.remote-workspace-0.1.0-windows-x64.dbxp
+Success: Built \\?\D:\Code\dbx-remote-workspace\dist\io.github.mukhsin.remote-workspace-0.1.0-windows-x64.dbxp
+Metadata: \\?\D:\Code\dbx-remote-workspace\dist\io.github.mukhsin.remote-workspace-0.1.0-windows-x64.artifact.json
+Signature: unsigned review candidate
+
+===== step 3: node scripts/verify-package.mjs =====
+artifact: D:\Code\dbx-remote-workspace\dist\io.github.mukhsin.remote-workspace-0.1.0-windows-x64.dbxp
+size: 3783935 bytes (3.61 MB)
+entries (5):
+  assets/plugin.svg (deflate, 191 compressed)
+  bin/windows-x64/dbx-plugin-dbx-remote-workspace.exe (deflate, 3537199 compressed)
+  manifest.json (deflate, 1373 compressed)
+  ui/index.html (deflate, 244253 compressed)
+  checksums.json (deflate, 301 compressed)
+ok: manifest.json present
+ok: checksums.json present
+ok: exactly one packaged backend binary
+ok: backend binary is bin/windows-x64/dbx-plugin-dbx-remote-workspace.exe
+ok: ui/ contains only index.html (single-file build)
+ok: ui/index.html references no external scripts or styles
+ok: packaged ui/index.html is byte-identical to the local build
+ok: checksum algorithm is sha256
+ok: checksums.json excludes itself
+ok: every checksummed entry is readable
+ok: all 4 sha256 checksums match recomputed bytes
+ok: every non-checksums entry is covered by checksums.json
+ok: manifest matches the repo manifest outside the backend executable
+ok: packaged executable points at the staged binary (bin/dbx-plugin-dbx-remote-workspace)
+
+verdict: VALID
+verify exit code: 0
+
+===== step 4: negative spot-check (single-byte flip in ui/index.html stream, temp copy) =====
+corrupted ui/index.html stream at archive byte 3661103 (temp copy, real artifact untouched)
+FAIL: packaged ui/index.html differs from the local ui/index.html build output
+FAIL: checksum mismatches: ui/index.html expected 233e87a355100f7967159f02343cd78d22351f69d552f8294b4422c923b69927, got c68eeb0761fd4bb6a8003ecec4ac26feac30f81762aa42f1a9eae7c3d7aa6c92
+verdict: INVALID (2 findings)
+verify exit code on corrupted copy: 1
+temp copy deleted
+spot-check: expected failure confirmed (checksum mismatch, exit 1)
+spot-check exit code: 0

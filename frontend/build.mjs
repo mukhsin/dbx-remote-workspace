@@ -1,8 +1,7 @@
 /**
  * Single-file UI build, adapted from jinpy666/dbx-plugin-ssh
  * (frontend/build.mjs). MIT License, Copyright (c) 2026 jinpy.he.
- * Modified: Svelte plugin instead of Vue; output written to ui/dist/
- * instead of ../ui/.
+ * Modified: Svelte plugin instead of Vue.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -12,8 +11,11 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+// Vite stages here, then the inlined single file lands at ../ui/index.html:
+// the packaging CLI stages ui/ verbatim and validates ui/index.html as a
+// physical file, so ui/ must be the shipped output, not the dev tree.
 const temporary = path.join(root, "dist", ".tmp");
-const output = path.join(root, "dist");
+const output = path.join(root, "..", "ui");
 
 await build({
   root,

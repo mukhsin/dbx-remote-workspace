@@ -50,7 +50,7 @@ for (const arm of backendMain.matchAll(
 // below, not filtered by heuristic.
 const mockMethods = new Set();
 for (const name of MOCK_FILES) {
-  const source = readFileSync(join(root, "ui/src/mocks", name), "utf8");
+  const source = readFileSync(join(root, "frontend/src/mocks", name), "utf8");
   for (const m of source.matchAll(new RegExp(`"(${METHOD})"`, "g"))) {
     mockMethods.add(m[1]);
   }
@@ -76,7 +76,7 @@ function collectSources(dir) {
   return out;
 }
 const frontendMethods = new Set();
-for (const source of collectSources(join(root, "ui/src"))) {
+for (const source of collectSources(join(root, "frontend/src"))) {
   const stripped = source.replace(/invoke<[^<>]*(?:<[^<>]*>[^<>]*)*>/g, "invoke");
   // `invoke(` without a leading dot on purpose: services call the rpc.ts
   // wrapper as a bare function; components call api.invoke directly. Both
