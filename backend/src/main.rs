@@ -9,6 +9,7 @@
 mod model;
 mod security;
 mod sessions;
+mod sftp;
 mod ssh;
 
 use std::ffi::OsString;

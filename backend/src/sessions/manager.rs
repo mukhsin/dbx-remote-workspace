@@ -109,19 +109,17 @@ impl SharedTransportLease {
         }
     }
 
-    /// The authenticated target handle; later milestones open SFTP sessions
-    /// and exec channels on it. M1 has no caller yet: the registry is the
-    /// only transport holder until the M2 SFTP engine retains leases.
-    #[allow(dead_code)]
+    /// The authenticated target handle; the M2 SFTP client opens its
+    /// subsystem channel on it. Later milestones (log readers) reuse the
+    /// same seam.
     pub(crate) fn target(&self) -> &Arc<Handle<SshClient>> {
         &self.target
     }
 
-    /// Reserves one more use of the transport; M1 has no production caller
-    /// yet, but closing a session while a holder exists (M2 SFTP, M4 log
-    /// readers) must be a plain decrement, never a panic — the tests pin
-    /// that behavior.
-    #[allow(dead_code)]
+    /// Reserves one more use of the transport; the M2 SFTP operations hold
+    /// one for their duration so a concurrent `ssh/disconnect` is a plain
+    /// decrement, never a panic, and the operation finishes on a live
+    /// transport.
     pub(crate) fn retain(&self) {
         self.uses.retain();
     }
@@ -202,9 +200,9 @@ impl SessionEntry {
             .unwrap_or(SessionState::Closed)
     }
 
-    /// Test-only: the disconnect path takes the lease via `take_transport`;
-    /// only the test transport accessor needs a non-taking read.
-    #[cfg(test)]
+    /// Non-taking read of the live lease. The disconnect path takes the
+    /// lease via `take_transport`; the SFTP client's per-operation guard
+    /// needs the same read to retain the transport while it works.
     fn lease(&self) -> Option<Arc<SharedTransportLease>> {
         self.inner
             .read()
@@ -215,14 +213,10 @@ impl SessionEntry {
     /// Final state transition of a deregistered entry: takes the transport
     /// out and marks the entry closed. The caller releases the taken lease.
     fn take_transport(&self) -> Option<Arc<SharedTransportLease>> {
-        self.inner
-            .write()
-            .ok()
-            .map(|mut inner| {
-                inner.state = SessionState::Closed;
-                inner.lease.take()
-            })
-            .flatten()
+        self.inner.write().ok().and_then(|mut inner| {
+            inner.state = SessionState::Closed;
+            inner.lease.take()
+        })
     }
 }
 
@@ -393,8 +387,8 @@ impl SessionManager {
         json!({ "sessions": rows })
     }
 
-    /// Test-only accessor for the live transport of a connected session.
-    #[cfg(test)]
+    /// Live transport of a connected session, for subsystems (the M2 SFTP
+    /// client) that open channels on it. `None` when no live session exists.
     pub(crate) async fn transport_lease(
         &self,
         connection_id: &str,
