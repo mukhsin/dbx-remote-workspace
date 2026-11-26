@@ -21,3 +21,20 @@ koneksi kedua tanpa prompt), `s3b` (host key server di-regenerate, data dir `s3a
 dipakai ulang, wajib ditolak tanpa prompt), `s4` (password salah, status `failed`,
 sidecar tetap hidup). Exit code `0` = PASS; bukti berupa log tiap step, dengan
 field `password`/`passphrase`/`key_content` selalu di-redact.
+
+M2 menambahkan lane transfer SFTP (`s5`–`s10`, rencana `docs/E2E_M2.md`): driver
+kini mem-parse frame binary kind 1 (`u16 BE channel-len + channel + data`),
+mengirim chunk upload `[offset u64 BE | chunk]` di `sftp/upload/<taskId>` dengan
+satu ack ditunggu per chunk (fallback polling `sftp/transfer/status`), mengumpulkan
+chunk download dari event binary `sftp/download/<taskId>` dengan validasi kontinuitas
+offset, menjalankan watchdog completion (event terminal lebih dulu, polling backoff
+250 ms → 15 s), dan membandingkan sha256 (`node:crypto`) fixture lokal vs byte hasil
+download. Flag baru: `--upload-file FILE` atau `--bytes N` (fixture acak di temp
+lokal), `--remote-path` (default `/tmp/e2e-m2/<scenario>/fixture.bin`),
+`--download-to FILE` (byte download dipersist + di-hash ulang dari disk),
+`--chunk-size N` (clamp kirim; cap hasil negosiasi selalu menang). Skenario:
+`s5` browse (list terurut dirs-first, stat), `s6` round-trip 1 MiB, `s7` 16 MiB
+(dengan bukti finish non-blocking dari timestamp), `s8` cancel mid-push
+(`.part` terbersihkan), `s9` rename/delete + negatif, `s10` kebijakan tulis
+inline 1 MiB. Setiap skenario membersihkan subtree remote-nya via `sftp/delete`
+dan fixture lokalnya; bukti: `e2e/evidence/m2-scenarios.log`.

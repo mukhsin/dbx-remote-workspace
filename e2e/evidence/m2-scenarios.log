@@ -1,0 +1,901 @@
+﻿# E2E M2 evidence, 2026-11-26. Driver output per scenario (password/passphrase/key_content are redacted by the driver; oversized inline payloads truncated by dump()).
+# SSH server: podman container openssh-e2e (linuxserver/openssh-server, OpenSSH 10.3), published 127.0.0.1:2222 only. User e2e; password lane + ed25519 key lane both verified.
+# Sidecar: cargo build (cwd backend/) at commit 7e0d0f4 (U4 dispatch + binary router), dev profile, no backend changes during this run.
+# Remote work dir /tmp/e2e-m2/<scenario>, cleaned via sftp/delete recursive at each scenario end. Local fixtures under %TEMP%\e2e-m2\fixtures, deleted after each run.
+# s1/s2 at the end prove no M1 regression against the same container.
+
+===== scenario s1 (M1 regression smoke, password lane) =====
+> node e2e/driver.mjs s1 --data-dir %TEMP%\e2e-m2\data\s1 --password-file %TEMP%\e2e-m2\creds\password.txt --username e2e >> e2e\evidence\m2-scenarios.log 2>&1
+[s1] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s1] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (67ms)
+[s1]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s1] -> 2 connection/test {"connection":{"id":"e2e-s1","name":"e2e s1","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s1] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s1] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s1] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:SQJ4egD80OLEBnDABo9FB/07m+5RuDOXQ8nUo9RbwHc
+[s1]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s1] <- 2 connection/test ok {"message":"SSH handshake, host-key verification, and authentication succeeded","success":true} (183ms)
+[s1] -> 3 connection/connect {"connection":{"id":"e2e-s1","name":"e2e s1","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s1] <- 3 connection/connect ok {"success":true} (1ms)
+[s1] -> 4 ssh/connect {"connectionId":"e2e-s1"}
+[s1] <- 4 ssh/connect ok {"authentication":"password","connectionId":"e2e-s1","createdAt":1795655166,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s1","port":2222,"state":"connected","username":"e2e"} (128ms)
+[s1] -> 5 ssh/status {"connectionId":"e2e-s1"}
+[s1] <- 5 ssh/status ok {"sessions":[{"authentication":"password","connectionId":"e2e-s1","createdAt":1795655166,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s1","port":2222,"state":"connected","username":"e2e"}]} (1ms)
+[s1] RESULT s1 PASS — test sukses; status connected
+
+===== scenario s5 (browse: mkdir, write, list, stat) =====
+> node e2e/driver.mjs s5 --data-dir %TEMP%\e2e-m2\data\s5 --password-file %TEMP%\e2e-m2\creds\password.txt --username e2e >> e2e\evidence\m2-scenarios.log 2>&1
+[s5] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s5] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (126ms)
+[s5]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s5] -> 2 connection/connect {"connection":{"id":"e2e-s5","name":"e2e s5","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s5] <- 2 connection/connect ok {"success":true} (1ms)
+[s5] -> 3 ssh/connect {"connectionId":"e2e-s5"}
+[s5] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s5] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s5] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:SQJ4egD80OLEBnDABo9FB/07m+5RuDOXQ8nUo9RbwHc
+[s5]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s5] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s5","createdAt":1795655175,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s5","port":2222,"state":"connected","username":"e2e"} (148ms)
+[s5] -> 4 sftp/delete {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5","recursive":true}
+[s5] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (12ms)
+[s5]    pre-clean: /tmp/e2e-m2/s5 absent (SFTP operation failed: No such file: No such file)
+[s5] -> 5 sftp/home {"connectionId":"e2e-s5"}
+[s5] <- 5 sftp/home ok {"path":"/config"} (1ms)
+[s5]    evidence: sftp/home = /config
+[s5] -> 6 sftp/mkdir {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5"}
+[s5] <- 6 sftp/mkdir ERROR SFTP operation failed: No such file: No such file (1ms)
+[s5] RESULT s5 FAIL — SFTP operation failed: No such file: No such file
+# retry after driver fix: scenario setup now mkdirs one level at a time (openssh sftp-server has no recursive mkdir; /tmp/e2e-m2 was absent on the fresh container).
+> node e2e/driver.mjs s5 --data-dir %TEMP%\e2e-m2\data\s5b --password-file %TEMP%\e2e-m2\creds\password.txt --username e2e >> e2e\evidence\m2-scenarios.log 2>&1
+[s5] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s5] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (69ms)
+[s5]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s5] -> 2 connection/connect {"connection":{"id":"e2e-s5","name":"e2e s5","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s5] <- 2 connection/connect ok {"success":true} (1ms)
+[s5] -> 3 ssh/connect {"connectionId":"e2e-s5"}
+[s5] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s5] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s5] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:SQJ4egD80OLEBnDABo9FB/07m+5RuDOXQ8nUo9RbwHc
+[s5]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s5] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s5","createdAt":1795655224,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s5","port":2222,"state":"connected","username":"e2e"} (152ms)
+[s5] -> 4 sftp/delete {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5","recursive":true}
+[s5] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (8ms)
+[s5]    pre-clean: /tmp/e2e-m2/s5 absent (SFTP operation failed: No such file: No such file)
+[s5] -> 5 sftp/home {"connectionId":"e2e-s5"}
+[s5] <- 5 sftp/home ok {"path":"/config"} (2ms)
+[s5]    evidence: sftp/home = /config
+[s5] -> 6 sftp/mkdir {"connectionId":"e2e-s5","path":"/tmp"}
+[s5] <- 6 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s5] RESULT s5 FAIL — SFTP operation failed: Failure: Failure
+# retry 2 after driver fix: OpenSSH answers mkdir-on-existing with a generic Failure, so mkdirParents now confirms every error against sftp/stat (kind=directory) before ignoring it.
+> node e2e/driver.mjs s5 --data-dir %TEMP%\e2e-m2\data\s5c --password-file %TEMP%\e2e-m2\creds\password.txt --username e2e >> e2e\evidence\m2-scenarios.log 2>&1
+[s5] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s5] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (70ms)
+[s5]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s5] -> 2 connection/connect {"connection":{"id":"e2e-s5","name":"e2e s5","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s5] <- 2 connection/connect ok {"success":true} (1ms)
+[s5] -> 3 ssh/connect {"connectionId":"e2e-s5"}
+[s5] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s5] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s5] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:SQJ4egD80OLEBnDABo9FB/07m+5RuDOXQ8nUo9RbwHc
+[s5]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s5] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s5","createdAt":1795655247,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s5","port":2222,"state":"connected","username":"e2e"} (153ms)
+[s5] -> 4 sftp/delete {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5","recursive":true}
+[s5] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (7ms)
+[s5]    pre-clean: /tmp/e2e-m2/s5 absent (SFTP operation failed: No such file: No such file)
+[s5] -> 5 sftp/home {"connectionId":"e2e-s5"}
+[s5] <- 5 sftp/home ok {"path":"/config"} (2ms)
+[s5]    evidence: sftp/home = /config
+[s5] -> 6 sftp/mkdir {"connectionId":"e2e-s5","path":"/tmp"}
+[s5] <- 6 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s5] -> 7 sftp/stat {"connectionId":"e2e-s5","path":"/tmp"}
+[s5] <- 7 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795654384,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (2ms)
+[s5]    mkdir /tmp: already exists
+[s5] -> 8 sftp/mkdir {"connectionId":"e2e-s5","path":"/tmp/e2e-m2"}
+[s5] <- 8 sftp/mkdir ok {"success":true} (3ms)
+[s5] -> 9 sftp/mkdir {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5"}
+[s5] <- 9 sftp/mkdir ok {"success":true} (2ms)
+[s5] -> 10 sftp/mkdir {"connectionId":"e2e-s5","path":"/tmp"}
+[s5] <- 10 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s5] -> 11 sftp/stat {"connectionId":"e2e-s5","path":"/tmp"}
+[s5] <- 11 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795655247,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (2ms)
+[s5]    mkdir /tmp: already exists
+[s5] -> 12 sftp/mkdir {"connectionId":"e2e-s5","path":"/tmp/e2e-m2"}
+[s5] <- 12 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s5] -> 13 sftp/stat {"connectionId":"e2e-s5","path":"/tmp/e2e-m2"}
+[s5] <- 13 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795655247,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2","size":4096} (1ms)
+[s5]    mkdir /tmp/e2e-m2: already exists
+[s5] -> 14 sftp/mkdir {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5"}
+[s5] <- 14 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (1ms)
+[s5] -> 15 sftp/stat {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5"}
+[s5] <- 15 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795655247,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2/s5","size":4096} (2ms)
+[s5]    mkdir /tmp/e2e-m2/s5: already exists
+[s5] -> 16 sftp/mkdir {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5/sub"}
+[s5] <- 16 sftp/mkdir ok {"success":true} (1ms)
+[s5] -> 17 sftp/write {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5/hello.txt","dataBase64":"aGVsbG8gZnJvbSBzNQo="}
+[s5] <- 17 sftp/write ok {"success":true} (33ms)
+[s5] -> 18 sftp/write {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5/notes.txt","dataBase64":"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE="}
+[s5] <- 18 sftp/write ok {"success":true} (8ms)
+[s5] -> 19 sftp/list {"connectionId":"e2e-s5","path":"/"}
+[s5] <- 19 sftp/list ok {"entries":[{"kind":"directory","modifiedAt":1795166653,"name":"app","permissions":"0755","size":4096,"uri":"sftp:/app"},{"kind":"directory","modifiedAt":1795166653,"name":"bin","permissions":"0755","size":4096,"uri":"sftp:/bin"},{"kind":"directory","modifiedAt":1795166651,"name":"command","permissions":"0755","size":12288,"uri":"sftp:/command"},{"kind":"directory","modifiedAt":1795654358,"name":"config","permissions":"0755","size":4096,"uri":"sftp:/config"},{"kind":"directory","modifiedAt":1795166653,"name":"defaults","permissions":"0755","size":4096,"uri":"sftp:/defaults"},{"kind":"directory","modifiedAt":1795654357,"name":"dev","permissions":"0755","size":340,"uri":"sftp:/dev"},{"kind":"directory","modifiedAt":1795654358,"name":"etc","permissions":"0755","size":4096,"uri":"sftp:/etc"},{"kind":"directory","modifiedAt":1795166651,"name":"home","permissions":"0755","size":4096,"uri":"sftp:/home"},{"kind":"directory","modifiedAt":1795166651,"name":"lib","permissions":"0755","size":4096,"uri":"sftp:/lib"},{"kind":"directory","modifiedAt":1795166653,"name":"lsiopy","permissions":"0755","size":4096,"uri":"sftp:/lsiopy"},{"kind":"directory","modifiedAt":1795166651,"name":"media","permissions":"0755","size":4096,"uri":"sftp:/media"},{"kind":"directory","modifiedAt":1795166651,"name":"mnt","permissions":"0755","size":4096,"uri":"sftp:/mnt"},{"kind":"directory","modifiedAt":1795166651,"name":"opt","permissions":"0755","size":4096,"uri":"sftp:/opt"},{"kind":"directory","modifiedAt":1795166651,"name":"package","permissions":"0755","size":4096,"uri":"sftp:/package"},{"kind":"directory","modifiedAt":1795654357,"name":"proc","permissions":"0555","size":0,"uri":"sftp:/proc"},{"kind":"directory","modifiedAt":1795654357,"name":"pubkeys","permissions":"0755","size":4096,"uri":"sftp:/pubkeys"},{"kind":"directory","modifiedAt":1795654384,"name":"root","permissions":"0700","size":4096,"uri":"sftp:/root"},{"kind":"directory","modifiedAt":1795654358,"name":"run","permissions":"0755","siz ...<truncated, 3256 chars> (9ms)
+[s5]    evidence: / lists 29 entries, dirs-first verified
+[s5] -> 20 sftp/list {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5"}
+[s5] <- 20 sftp/list ok {"entries":[{"kind":"directory","modifiedAt":1795655247,"name":"sub","permissions":"0755","size":4096,"uri":"sftp:/tmp/e2e-m2/s5/sub"},{"contentType":"text/plain","kind":"file","modifiedAt":1795655247,"name":"hello.txt","permissions":"0644","size":14,"uri":"sftp:/tmp/e2e-m2/s5/hello.txt"},{"contentType":"text/plain","kind":"file","modifiedAt":1795655247,"name":"notes.txt","permissions":"0644","size":200,"uri":"sftp:/tmp/e2e-m2/s5/notes.txt"}]} (4ms)
+[s5] -> 21 sftp/list {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5/sub"}
+[s5] <- 21 sftp/list ok {"entries":[]} (4ms)
+[s5] -> 22 sftp/stat {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5/hello.txt"}
+[s5] <- 22 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"file","mode":"0644","modifiedAt":1795655247,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2/s5/hello.txt","size":14} (1ms)
+[s5] -> 23 sftp/delete {"connectionId":"e2e-s5","path":"/tmp/e2e-m2/s5","recursive":true}
+[s5] <- 23 sftp/delete ok {"success":true} (9ms)
+[s5] cleanup: /tmp/e2e-m2/s5 deleted (10ms)
+[s5] RESULT s5 PASS — browse ok: / = 29 entri terurut, workdir=[sub, hello.txt, notes.txt], stat size=14
+
+===== scenario s6 (1 MiB upload+download round-trip) =====
+> node e2e/driver.mjs s6 --data-dir %TEMP%\e2e-m2\data\s6 --password-file %TEMP%\e2e-m2\creds\password.txt --username e2e --bytes 1048576 --remote-path /tmp/e2e-m2/s6/fixture.bin --download-to %TEMP%\e2e-m2\fixtures\s6-download.bin >> e2e\evidence\m2-scenarios.log 2>&1
+[s6] fixture generated: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s6-1048576.bin (1048576 random bytes)
+[s6] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s6] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (66ms)
+[s6]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s6] -> 2 connection/connect {"connection":{"id":"e2e-s6","name":"e2e s6","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s6] <- 2 connection/connect ok {"success":true} (1ms)
+[s6] -> 3 ssh/connect {"connectionId":"e2e-s6"}
+[s6] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s6] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s6] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:SQJ4egD80OLEBnDABo9FB/07m+5RuDOXQ8nUo9RbwHc
+[s6]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s6] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s6","createdAt":1795655254,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s6","port":2222,"state":"connected","username":"e2e"} (141ms)
+[s6] -> 4 sftp/delete {"connectionId":"e2e-s6","path":"/tmp/e2e-m2/s6","recursive":true}
+[s6] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (7ms)
+[s6]    pre-clean: /tmp/e2e-m2/s6 absent (SFTP operation failed: No such file: No such file)
+[s6] -> 5 sftp/mkdir {"connectionId":"e2e-s6","path":"/tmp"}
+[s6] <- 5 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s6] -> 6 sftp/stat {"connectionId":"e2e-s6","path":"/tmp"}
+[s6] <- 6 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795655247,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (1ms)
+[s6]    mkdir /tmp: already exists
+[s6] -> 7 sftp/mkdir {"connectionId":"e2e-s6","path":"/tmp/e2e-m2"}
+[s6] <- 7 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s6] -> 8 sftp/stat {"connectionId":"e2e-s6","path":"/tmp/e2e-m2"}
+[s6] <- 8 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795655247,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2","size":4096} (1ms)
+[s6]    mkdir /tmp/e2e-m2: already exists
+[s6] -> 9 sftp/mkdir {"connectionId":"e2e-s6","path":"/tmp/e2e-m2/s6"}
+[s6] <- 9 sftp/mkdir ok {"success":true} (2ms)
+[s6]    fixture: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s6-1048576.bin size=1048576 sha256=b3d8d5e714c34f86ff07f4c3854c69a40b1e71b96aa510f54ba702c4df1c6c39
+[s6] -> 10 sftp/upload/start {"connectionId":"e2e-s6","remotePath":"/tmp/e2e-m2/s6/fixture.bin","size":1048576}
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"upload","fileName":"fixture.bin","phase":"staging","size":1048576,"status":"queued","taskId":"6d479ca3-709d-4083-9959-db231dd21df6","transferred":0}
+[s6] <- 10 sftp/upload/start ok {"chunkSize":262144,"resumeOffset":0,"taskId":"6d479ca3-709d-4083-9959-db231dd21df6"} (3ms)
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"upload","phase":"staging","size":1048576,"status":"running","taskId":"6d479ca3-709d-4083-9959-db231dd21df6","transferred":262144}
+[s6] <- event sftp/upload/ack {"length":262144,"nextOffset":262144,"offset":0,"taskId":"6d479ca3-709d-4083-9959-db231dd21df6"}
+[s6] <- event sftp/upload/ack {"length":262144,"nextOffset":524288,"offset":262144,"taskId":"6d479ca3-709d-4083-9959-db231dd21df6"}
+[s6] <- event sftp/upload/ack {"length":262144,"nextOffset":786432,"offset":524288,"taskId":"6d479ca3-709d-4083-9959-db231dd21df6"}
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"upload","phase":"staging","size":1048576,"status":"running","taskId":"6d479ca3-709d-4083-9959-db231dd21df6","transferred":1048576}
+[s6] <- event sftp/upload/ack {"length":262144,"nextOffset":1048576,"offset":786432,"taskId":"6d479ca3-709d-4083-9959-db231dd21df6"}
+[s6] -> 11 sftp/upload/finish {"taskId":"6d479ca3-709d-4083-9959-db231dd21df6"}
+[s6] <- 11 sftp/upload/finish ok {"accepted":1048576,"phase":"uploading","success":true,"taskId":"6d479ca3-709d-4083-9959-db231dd21df6"} (1ms)
+[s6] -> 12 sftp/transfer/status {"taskId":"6d479ca3-709d-4083-9959-db231dd21df6"}
+[s6] <- 12 sftp/transfer/status ok {"connectionId":"e2e-s6","direction":"upload","fileName":"fixture.bin","phase":"uploading","size":1048576,"status":"running","taskId":"6d479ca3-709d-4083-9959-db231dd21df6","transferred":0} (0ms)
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"upload","phase":"uploading","size":1048576,"status":"running","taskId":"6d479ca3-709d-4083-9959-db231dd21df6","transferred":262144}
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"upload","phase":"uploading","size":1048576,"status":"running","taskId":"6d479ca3-709d-4083-9959-db231dd21df6","transferred":1048576}
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"upload","fileName":"fixture.bin","phase":"uploading","size":1048576,"status":"completed","taskId":"6d479ca3-709d-4083-9959-db231dd21df6","transferred":1048576}
+[s6]    evidence: frames=4 largestFrame=262152B chunk=262144B finishResponseMs=1 finishToCompletionMs=51
+[s6] -> 13 sftp/list {"connectionId":"e2e-s6","path":"/tmp/e2e-m2/s6"}
+[s6] <- 13 sftp/list ok {"entries":[{"kind":"file","modifiedAt":1795655254,"name":"fixture.bin","permissions":"0644","size":1048576,"uri":"sftp:/tmp/e2e-m2/s6/fixture.bin"}]} (7ms)
+[s6] -> 14 sftp/stat {"connectionId":"e2e-s6","path":"/tmp/e2e-m2/s6/fixture.bin"}
+[s6] <- 14 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"file","mode":"0644","modifiedAt":1795655254,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2/s6/fixture.bin","size":1048576} (2ms)
+[s6] -> 15 sftp/download/start {"connectionId":"e2e-s6","remotePath":"/tmp/e2e-m2/s6/fixture.bin"}
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"download","fileName":"fixture.bin","size":1048576,"status":"queued","taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921","transferred":0}
+[s6] <- 15 sftp/download/start ok {"chunkSize":262144,"fileName":"fixture.bin","resumeOffset":0,"size":1048576,"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921"} (2ms)
+[s6] -> 16 sftp/download/next {"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921","offset":0}
+[s6] <- binary sftp/download/aa3e365c-1baa-4a4f-b847-8b52ef256921 offset=0 bytes=261120
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"download","size":1048576,"status":"running","taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921","transferred":261120}
+[s6] <- 16 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":0,"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921"} (7ms)
+[s6] -> 17 sftp/download/next {"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921","offset":261120}
+[s6] <- binary sftp/download/aa3e365c-1baa-4a4f-b847-8b52ef256921 offset=261120 bytes=261120
+[s6] <- 17 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":261120,"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921"} (10ms)
+[s6] -> 18 sftp/download/next {"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921","offset":522240}
+[s6] <- binary sftp/download/aa3e365c-1baa-4a4f-b847-8b52ef256921 offset=522240 bytes=261120
+[s6] <- 18 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":522240,"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921"} (56ms)
+[s6] -> 19 sftp/download/next {"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921","offset":783360}
+[s6] <- binary sftp/download/aa3e365c-1baa-4a4f-b847-8b52ef256921 offset=783360 bytes=261120
+[s6] <- 19 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":783360,"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921"} (6ms)
+[s6] -> 20 sftp/download/next {"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921","offset":1044480}
+[s6] <- binary sftp/download/aa3e365c-1baa-4a4f-b847-8b52ef256921 offset=1044480 bytes=4096
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"download","size":1048576,"status":"running","taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921","transferred":1048576}
+[s6] <- 20 sftp/download/next ok {"eof":true,"fileName":"fixture.bin","length":4096,"offset":1044480,"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921"} (2ms)
+[s6] -> 21 sftp/download/finish {"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921"}
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"download","fileName":"fixture.bin","size":1048576,"status":"completed","taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921","transferred":1048576}
+[s6] <- 21 sftp/download/finish ok {"success":true,"taskId":"aa3e365c-1baa-4a4f-b847-8b52ef256921"} (0ms)
+[s6]    evidence: download chunks=5 sha256=b3d8d5e714c34f86ff07f4c3854c69a40b1e71b96aa510f54ba702c4df1c6c39 durationMs=84
+[s6]    evidence: download persisted to C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s6-download.bin (1048576B, disk hash equal)
+[s6] -> 22 sftp/delete {"connectionId":"e2e-s6","path":"/tmp/e2e-m2/s6","recursive":true}
+[s6] <- 22 sftp/delete ok {"success":true} (8ms)
+[s6] cleanup: /tmp/e2e-m2/s6 deleted (8ms)
+[s6]    local temp deleted: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s6-1048576.bin
+[s6]    local temp deleted: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s6-download.bin
+[s6] RESULT s6 PASS — round-trip ok: 1048576B sha256=b3d8d5e714c34f86... finish→completed 51ms
+
+===== scenario s7 (16 MiB transfer, non-blocking finish) =====
+> node e2e/driver.mjs s7 --data-dir %TEMP%\e2e-m2\data\s7 --password-file %TEMP%\e2e-m2\creds\password.txt --username e2e --bytes 16777216 --remote-path /tmp/e2e-m2/s7/fixture.bin --download-to %TEMP%\e2e-m2\fixtures\s7-download.bin >> e2e\evidence\m2-scenarios.log 2>&1
+[s7] fixture generated: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s7-16777216.bin (16777216 random bytes)
+[s7] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s7] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (75ms)
+[s7]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s7] -> 2 connection/connect {"connection":{"id":"e2e-s7","name":"e2e s7","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s7] <- 2 connection/connect ok {"success":true} (0ms)
+[s7] -> 3 ssh/connect {"connectionId":"e2e-s7"}
+[s7] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s7] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s7] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:SQJ4egD80OLEBnDABo9FB/07m+5RuDOXQ8nUo9RbwHc
+[s7]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s7] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s7","createdAt":1795655275,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s7","port":2222,"state":"connected","username":"e2e"} (136ms)
+[s7] -> 4 sftp/delete {"connectionId":"e2e-s7","path":"/tmp/e2e-m2/s7","recursive":true}
+[s7] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (8ms)
+[s7]    pre-clean: /tmp/e2e-m2/s7 absent (SFTP operation failed: No such file: No such file)
+[s7] -> 5 sftp/mkdir {"connectionId":"e2e-s7","path":"/tmp"}
+[s7] <- 5 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s7] -> 6 sftp/stat {"connectionId":"e2e-s7","path":"/tmp"}
+[s7] <- 6 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795655247,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (2ms)
+[s7]    mkdir /tmp: already exists
+[s7] -> 7 sftp/mkdir {"connectionId":"e2e-s7","path":"/tmp/e2e-m2"}
+[s7] <- 7 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (1ms)
+[s7] -> 8 sftp/stat {"connectionId":"e2e-s7","path":"/tmp/e2e-m2"}
+[s7] <- 8 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795655254,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2","size":4096} (1ms)
+[s7]    mkdir /tmp/e2e-m2: already exists
+[s7] -> 9 sftp/mkdir {"connectionId":"e2e-s7","path":"/tmp/e2e-m2/s7"}
+[s7] <- 9 sftp/mkdir ok {"success":true} (3ms)
+[s7]    fixture: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s7-16777216.bin size=16777216 sha256=67b27b9cb950233c5b714900af75bc84b39e796ed2ebdf9e6ddb4f04bd7a8097
+[s7] -> 10 sftp/upload/start {"connectionId":"e2e-s7","remotePath":"/tmp/e2e-m2/s7/fixture.bin","size":16777216}
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"upload","fileName":"fixture.bin","phase":"staging","size":16777216,"status":"queued","taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257","transferred":0}
+[s7] <- 10 sftp/upload/start ok {"chunkSize":262144,"resumeOffset":0,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"} (3ms)
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"upload","phase":"staging","size":16777216,"status":"running","taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257","transferred":262144}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":262144,"offset":0,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":524288,"offset":262144,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":786432,"offset":524288,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":1048576,"offset":786432,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":1310720,"offset":1048576,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":1572864,"offset":1310720,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":1835008,"offset":1572864,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":2097152,"offset":1835008,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":2359296,"offset":2097152,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":2621440,"offset":2359296,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":2883584,"offset":2621440,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":3145728,"offset":2883584,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":3407872,"offset":3145728,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":3670016,"offset":3407872,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":3932160,"offset":3670016,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":4194304,"offset":3932160,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":4456448,"offset":4194304,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":4718592,"offset":4456448,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":4980736,"offset":4718592,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":5242880,"offset":4980736,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":5505024,"offset":5242880,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":5767168,"offset":5505024,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":6029312,"offset":5767168,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":6291456,"offset":6029312,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":6553600,"offset":6291456,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":6815744,"offset":6553600,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":7077888,"offset":6815744,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":7340032,"offset":7077888,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":7602176,"offset":7340032,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":7864320,"offset":7602176,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":8126464,"offset":7864320,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":8388608,"offset":8126464,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":8650752,"offset":8388608,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":8912896,"offset":8650752,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":9175040,"offset":8912896,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":9437184,"offset":9175040,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":9699328,"offset":9437184,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":9961472,"offset":9699328,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":10223616,"offset":9961472,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":10485760,"offset":10223616,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":10747904,"offset":10485760,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":11010048,"offset":10747904,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":11272192,"offset":11010048,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":11534336,"offset":11272192,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":11796480,"offset":11534336,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":12058624,"offset":11796480,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":12320768,"offset":12058624,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":12582912,"offset":12320768,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":12845056,"offset":12582912,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":13107200,"offset":12845056,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":13369344,"offset":13107200,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":13631488,"offset":13369344,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":13893632,"offset":13631488,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":14155776,"offset":13893632,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":14417920,"offset":14155776,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":14680064,"offset":14417920,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":14942208,"offset":14680064,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":15204352,"offset":14942208,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":15466496,"offset":15204352,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":15728640,"offset":15466496,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":15990784,"offset":15728640,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":16252928,"offset":15990784,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":16515072,"offset":16252928,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"upload","phase":"staging","size":16777216,"status":"running","taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257","transferred":16777216}
+[s7] <- event sftp/upload/ack {"length":262144,"nextOffset":16777216,"offset":16515072,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] -> 11 sftp/upload/finish {"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- 11 sftp/upload/finish ok {"accepted":16777216,"phase":"uploading","success":true,"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"} (1ms)
+[s7] -> 12 sftp/transfer/status {"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- 12 sftp/transfer/status ok {"connectionId":"e2e-s7","direction":"upload","fileName":"fixture.bin","phase":"uploading","size":16777216,"status":"running","taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257","transferred":0} (0ms)
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"upload","phase":"uploading","size":16777216,"status":"running","taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257","transferred":262144}
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"upload","phase":"uploading","size":16777216,"status":"running","taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257","transferred":16777216}
+[s7] -> 13 sftp/transfer/status {"taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257"}
+[s7] <- 13 sftp/transfer/status ok {"connectionId":"e2e-s7","direction":"upload","fileName":"fixture.bin","phase":"uploading","size":16777216,"status":"running","taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257","transferred":16777216} (1ms)
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"upload","fileName":"fixture.bin","phase":"uploading","size":16777216,"status":"completed","taskId":"79a1c50a-7f8d-4a14-b929-f5a050dbb257","transferred":16777216}
+[s7]    evidence: frames=64 largestFrame=262152B chunk=262144B finishResponseMs=1 finishToCompletionMs=341 watchdogPolls=2 via=event
+[s7] -> 14 sftp/stat {"connectionId":"e2e-s7","path":"/tmp/e2e-m2/s7/fixture.bin"}
+[s7] <- 14 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"file","mode":"0644","modifiedAt":1795655276,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2/s7/fixture.bin","size":16777216} (2ms)
+[s7] -> 15 sftp/download/start {"connectionId":"e2e-s7","remotePath":"/tmp/e2e-m2/s7/fixture.bin"}
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","fileName":"fixture.bin","size":16777216,"status":"queued","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":0}
+[s7] <- 15 sftp/download/start ok {"chunkSize":262144,"fileName":"fixture.bin","resumeOffset":0,"size":16777216,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (2ms)
+[s7] -> 16 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":0}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=0 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":261120}
+[s7] <- 16 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":0,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (31ms)
+[s7] -> 17 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":261120}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=261120 bytes=261120
+[s7] <- 17 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":261120,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (23ms)
+[s7] -> 18 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":522240}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=522240 bytes=261120
+[s7] <- 18 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":522240,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (84ms)
+[s7] -> 19 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":783360}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=783360 bytes=261120
+[s7] <- 19 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":783360,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (81ms)
+[s7] -> 20 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":1044480}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=1044480 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":1305600}
+[s7] <- 20 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":1044480,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (88ms)
+[s7] -> 21 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":1305600}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=1305600 bytes=261120
+[s7] <- 21 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":1305600,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (85ms)
+[s7] -> 22 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":1566720}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=1566720 bytes=261120
+[s7] <- 22 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":1566720,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (102ms)
+[s7] -> 23 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":1827840}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=1827840 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":2088960}
+[s7] <- 23 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":1827840,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (68ms)
+[s7] -> 24 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":2088960}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=2088960 bytes=261120
+[s7] <- 24 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":2088960,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (49ms)
+[s7] -> 25 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":2350080}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=2350080 bytes=261120
+[s7] <- 25 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":2350080,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (68ms)
+[s7] -> 26 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":2611200}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=2611200 bytes=261120
+[s7] <- 26 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":2611200,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (52ms)
+[s7] -> 27 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":2872320}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=2872320 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":3133440}
+[s7] <- 27 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":2872320,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (83ms)
+[s7] -> 28 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":3133440}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=3133440 bytes=261120
+[s7] <- 28 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":3133440,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (82ms)
+[s7] -> 29 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":3394560}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=3394560 bytes=261120
+[s7] <- 29 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":3394560,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (58ms)
+[s7] -> 30 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":3655680}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=3655680 bytes=261120
+[s7] <- 30 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":3655680,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (92ms)
+[s7] -> 31 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":3916800}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=3916800 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":4177920}
+[s7] <- 31 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":3916800,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (85ms)
+[s7] -> 32 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":4177920}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=4177920 bytes=261120
+[s7] <- 32 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":4177920,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (64ms)
+[s7] -> 33 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":4439040}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=4439040 bytes=261120
+[s7] <- 33 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":4439040,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (96ms)
+[s7] -> 34 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":4700160}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=4700160 bytes=261120
+[s7] <- 34 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":4700160,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (78ms)
+[s7] -> 35 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":4961280}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=4961280 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":5222400}
+[s7] <- 35 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":4961280,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (66ms)
+[s7] -> 36 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":5222400}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=5222400 bytes=261120
+[s7] <- 36 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":5222400,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (94ms)
+[s7] -> 37 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":5483520}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=5483520 bytes=261120
+[s7] <- 37 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":5483520,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (98ms)
+[s7] -> 38 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":5744640}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=5744640 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":6005760}
+[s7] <- 38 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":5744640,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (78ms)
+[s7] -> 39 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":6005760}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=6005760 bytes=261120
+[s7] <- 39 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":6005760,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (74ms)
+[s7] -> 40 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":6266880}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=6266880 bytes=261120
+[s7] <- 40 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":6266880,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (95ms)
+[s7] -> 41 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":6528000}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=6528000 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":6789120}
+[s7] <- 41 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":6528000,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (91ms)
+[s7] -> 42 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":6789120}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=6789120 bytes=261120
+[s7] <- 42 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":6789120,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (90ms)
+[s7] -> 43 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":7050240}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=7050240 bytes=261120
+[s7] <- 43 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":7050240,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (86ms)
+[s7] -> 44 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":7311360}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=7311360 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":7572480}
+[s7] <- 44 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":7311360,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (87ms)
+[s7] -> 45 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":7572480}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=7572480 bytes=261120
+[s7] <- 45 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":7572480,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (89ms)
+[s7] -> 46 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":7833600}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=7833600 bytes=261120
+[s7] <- 46 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":7833600,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (107ms)
+[s7] -> 47 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":8094720}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=8094720 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":8355840}
+[s7] <- 47 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":8094720,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (93ms)
+[s7] -> 48 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":8355840}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=8355840 bytes=261120
+[s7] <- 48 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":8355840,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (90ms)
+[s7] -> 49 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":8616960}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=8616960 bytes=261120
+[s7] <- 49 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":8616960,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (65ms)
+[s7] -> 50 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":8878080}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=8878080 bytes=261120
+[s7] <- 50 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":8878080,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (92ms)
+[s7] -> 51 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":9139200}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=9139200 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":9400320}
+[s7] <- 51 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":9139200,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (91ms)
+[s7] -> 52 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":9400320}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=9400320 bytes=261120
+[s7] <- 52 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":9400320,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (91ms)
+[s7] -> 53 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":9661440}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=9661440 bytes=261120
+[s7] <- 53 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":9661440,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (80ms)
+[s7] -> 54 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":9922560}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=9922560 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":10183680}
+[s7] <- 54 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":9922560,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (91ms)
+[s7] -> 55 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":10183680}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=10183680 bytes=261120
+[s7] <- 55 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":10183680,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (98ms)
+[s7] -> 56 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":10444800}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=10444800 bytes=261120
+[s7] <- 56 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":10444800,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (125ms)
+[s7] -> 57 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":10705920}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=10705920 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":10967040}
+[s7] <- 57 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":10705920,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (81ms)
+[s7] -> 58 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":10967040}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=10967040 bytes=261120
+[s7] <- 58 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":10967040,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (71ms)
+[s7] -> 59 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":11228160}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=11228160 bytes=261120
+[s7] <- 59 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":11228160,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (90ms)
+[s7] -> 60 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":11489280}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=11489280 bytes=261120
+[s7] <- 60 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":11489280,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (62ms)
+[s7] -> 61 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":11750400}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=11750400 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":12011520}
+[s7] <- 61 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":11750400,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (74ms)
+[s7] -> 62 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":12011520}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=12011520 bytes=261120
+[s7] <- 62 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":12011520,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (82ms)
+[s7] -> 63 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":12272640}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=12272640 bytes=261120
+[s7] <- 63 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":12272640,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (65ms)
+[s7] -> 64 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":12533760}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=12533760 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":12794880}
+[s7] <- 64 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":12533760,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (107ms)
+[s7] -> 65 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":12794880}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=12794880 bytes=261120
+[s7] <- 65 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":12794880,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (93ms)
+[s7] -> 66 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":13056000}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=13056000 bytes=261120
+[s7] <- 66 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":13056000,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (94ms)
+[s7] -> 67 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":13317120}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=13317120 bytes=261120
+[s7] <- 67 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":13317120,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (52ms)
+[s7] -> 68 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":13578240}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=13578240 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":13839360}
+[s7] <- 68 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":13578240,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (73ms)
+[s7] -> 69 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":13839360}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=13839360 bytes=261120
+[s7] <- 69 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":13839360,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (97ms)
+[s7] -> 70 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":14100480}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=14100480 bytes=261120
+[s7] <- 70 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":14100480,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (68ms)
+[s7] -> 71 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":14361600}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=14361600 bytes=261120
+[s7] <- 71 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":14361600,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (55ms)
+[s7] -> 72 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":14622720}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=14622720 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":14883840}
+[s7] <- 72 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":14622720,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (39ms)
+[s7] -> 73 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":14883840}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=14883840 bytes=261120
+[s7] <- 73 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":14883840,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (23ms)
+[s7] -> 74 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":15144960}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=15144960 bytes=261120
+[s7] <- 74 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":15144960,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (41ms)
+[s7] -> 75 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":15406080}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=15406080 bytes=261120
+[s7] <- 75 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":15406080,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (47ms)
+[s7] -> 76 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":15667200}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=15667200 bytes=261120
+[s7] <- 76 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":15667200,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (28ms)
+[s7] -> 77 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":15928320}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=15928320 bytes=261120
+[s7] <- 77 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":15928320,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (16ms)
+[s7] -> 78 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":16189440}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=16189440 bytes=261120
+[s7] <- 78 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":16189440,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (47ms)
+[s7] -> 79 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":16450560}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=16450560 bytes=261120
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":16711680}
+[s7] <- 79 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":16450560,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (53ms)
+[s7] -> 80 sftp/download/next {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d","offset":16711680}
+[s7] <- binary sftp/download/8f6c5f37-a756-4022-9807-016567dd009d offset=16711680 bytes=65536
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","size":16777216,"status":"running","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":16777216}
+[s7] <- 80 sftp/download/next ok {"eof":true,"fileName":"fixture.bin","length":65536,"offset":16711680,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (5ms)
+[s7] -> 81 sftp/download/finish {"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"}
+[s7] <- event sftp/transfer/progress {"connectionId":"e2e-s7","direction":"download","fileName":"fixture.bin","size":16777216,"status":"completed","taskId":"8f6c5f37-a756-4022-9807-016567dd009d","transferred":16777216}
+[s7] <- 81 sftp/download/finish ok {"success":true,"taskId":"8f6c5f37-a756-4022-9807-016567dd009d"} (1ms)
+[s7]    evidence: download chunks=65 sha256=67b27b9cb950233c5b714900af75bc84b39e796ed2ebdf9e6ddb4f04bd7a8097 durationMs=4814
+[s7]    evidence: download persisted to C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s7-download.bin (16777216B, disk hash equal)
+[s7] -> 82 sftp/list {"connectionId":"e2e-s7","path":"/tmp/e2e-m2/s7"}
+[s7] <- 82 sftp/list ok {"entries":[{"kind":"file","modifiedAt":1795655276,"name":"fixture.bin","permissions":"0644","size":16777216,"uri":"sftp:/tmp/e2e-m2/s7/fixture.bin"}]} (6ms)
+[s7] -> 83 sftp/delete {"connectionId":"e2e-s7","path":"/tmp/e2e-m2/s7","recursive":true}
+[s7] <- 83 sftp/delete ok {"success":true} (12ms)
+[s7] cleanup: /tmp/e2e-m2/s7 deleted (12ms)
+[s7]    local temp deleted: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s7-16777216.bin
+[s7]    local temp deleted: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s7-download.bin
+[s7] RESULT s7 PASS — 16 MiB ok: 16777216B in 64 frames (largest 262152B), sha256=67b27b9cb950233c..., finish+341ms
+
+===== scenario s8 (cancel mid-push, .part cleanup, sidecar alive) =====
+> node e2e/driver.mjs s8 --data-dir %TEMP%\e2e-m2\data\s8 --password-file %TEMP%\e2e-m2\creds\password.txt --username e2e --bytes 16777216 --remote-path /tmp/e2e-m2/s8/fixture.bin >> e2e\evidence\m2-scenarios.log 2>&1
+[s8] fixture generated: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s8-16777216.bin (16777216 random bytes)
+[s8] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s8] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (71ms)
+[s8]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s8] -> 2 connection/connect {"connection":{"id":"e2e-s8","name":"e2e s8","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s8] <- 2 connection/connect ok {"success":true} (1ms)
+[s8] -> 3 ssh/connect {"connectionId":"e2e-s8"}
+[s8] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s8] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s8] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:SQJ4egD80OLEBnDABo9FB/07m+5RuDOXQ8nUo9RbwHc
+[s8]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s8] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s8","createdAt":1795655324,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s8","port":2222,"state":"connected","username":"e2e"} (141ms)
+[s8] -> 4 sftp/delete {"connectionId":"e2e-s8","path":"/tmp/e2e-m2/s8","recursive":true}
+[s8] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (7ms)
+[s8]    pre-clean: /tmp/e2e-m2/s8 absent (SFTP operation failed: No such file: No such file)
+[s8] -> 5 sftp/mkdir {"connectionId":"e2e-s8","path":"/tmp"}
+[s8] <- 5 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s8] -> 6 sftp/stat {"connectionId":"e2e-s8","path":"/tmp"}
+[s8] <- 6 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795655247,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (1ms)
+[s8]    mkdir /tmp: already exists
+[s8] -> 7 sftp/mkdir {"connectionId":"e2e-s8","path":"/tmp/e2e-m2"}
+[s8] <- 7 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (1ms)
+[s8] -> 8 sftp/stat {"connectionId":"e2e-s8","path":"/tmp/e2e-m2"}
+[s8] <- 8 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795655281,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2","size":4096} (2ms)
+[s8]    mkdir /tmp/e2e-m2: already exists
+[s8] -> 9 sftp/mkdir {"connectionId":"e2e-s8","path":"/tmp/e2e-m2/s8"}
+[s8] <- 9 sftp/mkdir ok {"success":true} (2ms)
+[s8]    fixture: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s8-16777216.bin size=16777216
+[s8] -> 10 sftp/upload/start {"connectionId":"e2e-s8","remotePath":"/tmp/e2e-m2/s8/fixture.bin","size":16777216}
+[s8] <- event sftp/transfer/progress {"connectionId":"e2e-s8","direction":"upload","fileName":"fixture.bin","phase":"staging","size":16777216,"status":"queued","taskId":"2e83afe8-d917-4661-8740-448e90ebab0a","transferred":0}
+[s8] <- 10 sftp/upload/start ok {"chunkSize":262144,"resumeOffset":0,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"} (7ms)
+[s8] <- event sftp/transfer/progress {"connectionId":"e2e-s8","direction":"upload","phase":"staging","size":16777216,"status":"running","taskId":"2e83afe8-d917-4661-8740-448e90ebab0a","transferred":262144}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":262144,"offset":0,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":524288,"offset":262144,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":786432,"offset":524288,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":1048576,"offset":786432,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":1310720,"offset":1048576,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":1572864,"offset":1310720,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":1835008,"offset":1572864,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":2097152,"offset":1835008,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":2359296,"offset":2097152,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":2621440,"offset":2359296,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":2883584,"offset":2621440,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":3145728,"offset":2883584,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":3407872,"offset":3145728,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":3670016,"offset":3407872,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":3932160,"offset":3670016,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":4194304,"offset":3932160,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":4456448,"offset":4194304,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":4718592,"offset":4456448,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":4980736,"offset":4718592,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":5242880,"offset":4980736,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":5505024,"offset":5242880,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":5767168,"offset":5505024,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":6029312,"offset":5767168,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":6291456,"offset":6029312,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":6553600,"offset":6291456,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":6815744,"offset":6553600,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":7077888,"offset":6815744,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":7340032,"offset":7077888,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":7602176,"offset":7340032,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":7864320,"offset":7602176,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":8126464,"offset":7864320,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":8388608,"offset":8126464,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":8650752,"offset":8388608,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":8912896,"offset":8650752,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":9175040,"offset":8912896,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":9437184,"offset":9175040,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":9699328,"offset":9437184,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":9961472,"offset":9699328,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":10223616,"offset":9961472,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":10485760,"offset":10223616,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":10747904,"offset":10485760,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":11010048,"offset":10747904,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":11272192,"offset":11010048,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":11534336,"offset":11272192,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":11796480,"offset":11534336,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":12058624,"offset":11796480,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":12320768,"offset":12058624,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":12582912,"offset":12320768,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":12845056,"offset":12582912,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":13107200,"offset":12845056,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":13369344,"offset":13107200,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":13631488,"offset":13369344,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":13893632,"offset":13631488,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":14155776,"offset":13893632,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":14417920,"offset":14155776,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":14680064,"offset":14417920,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":14942208,"offset":14680064,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":15204352,"offset":14942208,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":15466496,"offset":15204352,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":15728640,"offset":15466496,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":15990784,"offset":15728640,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":16252928,"offset":15990784,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":16515072,"offset":16252928,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- event sftp/transfer/progress {"connectionId":"e2e-s8","direction":"upload","phase":"staging","size":16777216,"status":"running","taskId":"2e83afe8-d917-4661-8740-448e90ebab0a","transferred":16777216}
+[s8] <- event sftp/upload/ack {"length":262144,"nextOffset":16777216,"offset":16515072,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] -> 11 sftp/upload/finish {"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"}
+[s8] <- 11 sftp/upload/finish ok {"accepted":16777216,"phase":"uploading","success":true,"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a"} (1ms)
+[s8] -> 12 sftp/transfer/cancel {"taskId":"2e83afe8-d917-4661-8740-448e90ebab0a","reason":"user"}
+[s8] <- event sftp/transfer/progress {"connectionId":"e2e-s8","direction":"upload","phase":"uploading","size":16777216,"status":"running","taskId":"2e83afe8-d917-4661-8740-448e90ebab0a","transferred":262144}
+[s8] sidecar stderr: [sftp] upload 2e83afe8-d917-4661-8740-448e90ebab0a aborted by cancel (Upload cancelled by user)
+[s8] sidecar stderr: [sftp] transfer 2e83afe8-d917-4661-8740-448e90ebab0a cancelled (reason=user)
+[s8] <- event sftp/transfer/progress {"connectionId":"e2e-s8","direction":"upload","error":"Upload cancelled by user","fileName":"fixture.bin","phase":"uploading","size":16777216,"status":"cancelled","taskId":"2e83afe8-d917-4661-8740-448e90ebab0a","transferred":0}
+[s8] <- 12 sftp/transfer/cancel ok {"success":true} (7ms)
+[s8]    evidence: staging frames=64 finishResponseMs=1 cancelToCancelledMs=7 via=event
+[s8] -> 13 sftp/list {"connectionId":"e2e-s8","path":"/tmp/e2e-m2/s8"}
+[s8] sidecar stderr: [sftp] upload 2e83afe8-d917-4661-8740-448e90ebab0a push failed: Upload cancelled by user
+[s8] <- event sftp/transfer/progress {"connectionId":"e2e-s8","direction":"upload","error":"Upload cancelled by user","fileName":"fixture.bin","phase":"uploading","size":16777216,"status":"cancelled","taskId":"2e83afe8-d917-4661-8740-448e90ebab0a","transferred":262144}
+[s8] <- 13 sftp/list ok {"entries":[]} (7ms)
+[s8] -> 14 sftp/stat {"connectionId":"e2e-s8","path":"/tmp/e2e-m2/s8/fixture.bin"}
+[s8] <- 14 sftp/stat ERROR SFTP stat failed: No such file: No such file (2ms)
+[s8]    evidence: target gone after cancel (-32000: SFTP stat failed: No such file: No such file)
+[s8] -> 15 ping {"probe":"alive"}
+[s8] <- 15 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s8] -> 16 sftp/delete {"connectionId":"e2e-s8","path":"/tmp/e2e-m2/s8","recursive":true}
+[s8] <- 16 sftp/delete ok {"success":true} (6ms)
+[s8] cleanup: /tmp/e2e-m2/s8 deleted (6ms)
+[s8]    local temp deleted: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s8-16777216.bin
+[s8] RESULT s8 PASS — cancel ok: status=cancelled (7ms), .part bersih, sidecar hidup
+
+===== scenario s9 (rename/delete + negative paths) =====
+> node e2e/driver.mjs s9 --data-dir %TEMP%\e2e-m2\data\s9 --password-file %TEMP%\e2e-m2\creds\password.txt --username e2e >> e2e\evidence\m2-scenarios.log 2>&1
+[s9] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s9] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (89ms)
+[s9]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s9] -> 2 connection/connect {"connection":{"id":"e2e-s9","name":"e2e s9","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s9] <- 2 connection/connect ok {"success":true} (1ms)
+[s9] -> 3 ssh/connect {"connectionId":"e2e-s9"}
+[s9] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s9] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s9] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:SQJ4egD80OLEBnDABo9FB/07m+5RuDOXQ8nUo9RbwHc
+[s9]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s9] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s9","createdAt":1795655336,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s9","port":2222,"state":"connected","username":"e2e"} (141ms)
+[s9] -> 4 sftp/delete {"connectionId":"e2e-s9","path":"/tmp/e2e-m2/s9","recursive":true}
+[s9] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (7ms)
+[s9]    pre-clean: /tmp/e2e-m2/s9 absent (SFTP operation failed: No such file: No such file)
+[s9] -> 5 sftp/mkdir {"connectionId":"e2e-s9","path":"/tmp"}
+[s9] <- 5 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s9] -> 6 sftp/stat {"connectionId":"e2e-s9","path":"/tmp"}
+[s9] <- 6 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795655247,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (2ms)
+[s9]    mkdir /tmp: already exists
+[s9] -> 7 sftp/mkdir {"connectionId":"e2e-s9","path":"/tmp/e2e-m2"}
+[s9] <- 7 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s9] -> 8 sftp/stat {"connectionId":"e2e-s9","path":"/tmp/e2e-m2"}
+[s9] <- 8 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795655325,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2","size":4096} (2ms)
+[s9]    mkdir /tmp/e2e-m2: already exists
+[s9] -> 9 sftp/mkdir {"connectionId":"e2e-s9","path":"/tmp/e2e-m2/s9"}
+[s9] <- 9 sftp/mkdir ok {"success":true} (3ms)
+[s9] -> 10 sftp/mkdir {"connectionId":"e2e-s9","path":"/tmp"}
+[s9] <- 10 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s9] -> 11 sftp/stat {"connectionId":"e2e-s9","path":"/tmp"}
+[s9] <- 11 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795655247,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (2ms)
+[s9]    mkdir /tmp: already exists
+[s9] -> 12 sftp/mkdir {"connectionId":"e2e-s9","path":"/tmp/e2e-m2"}
+[s9] <- 12 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s9] -> 13 sftp/stat {"connectionId":"e2e-s9","path":"/tmp/e2e-m2"}
+[s9] <- 13 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795655336,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2","size":4096} (2ms)
+[s9]    mkdir /tmp/e2e-m2: already exists
+[s9] -> 14 sftp/mkdir {"connectionId":"e2e-s9","path":"/tmp/e2e-m2/s9"}
+[s9] <- 14 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s9] -> 15 sftp/stat {"connectionId":"e2e-s9","path":"/tmp/e2e-m2/s9"}
+[s9] <- 15 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795655336,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2/s9","size":4096} (2ms)
+[s9]    mkdir /tmp/e2e-m2/s9: already exists
+[s9] -> 16 sftp/mkdir {"connectionId":"e2e-s9","path":"/tmp/e2e-m2/s9/folder"}
+[s9] <- 16 sftp/mkdir ok {"success":true} (3ms)
+[s9] -> 17 sftp/write {"connectionId":"e2e-s9","path":"/tmp/e2e-m2/s9/alpha.txt","dataBase64":"YWxwaGE="}
+[s9] <- 17 sftp/write ok {"success":true} (37ms)
+[s9] -> 18 sftp/write {"connectionId":"e2e-s9","path":"/tmp/e2e-m2/s9/beta.txt","dataBase64":"YmV0YQ=="}
+[s9] <- 18 sftp/write ok {"success":true} (11ms)
+[s9] -> 19 sftp/rename {"connectionId":"e2e-s9","sourcePath":"/tmp/e2e-m2/s9/alpha.txt","targetPath":"/tmp/e2e-m2/s9/alpha-renamed.txt"}
+[s9] <- 19 sftp/rename ok {"success":true} (2ms)
+[s9] -> 20 sftp/delete {"connectionId":"e2e-s9","path":"/tmp/e2e-m2/s9/beta.txt"}
+[s9] <- 20 sftp/delete ok {"success":true} (3ms)
+[s9] -> 21 sftp/list {"connectionId":"e2e-s9","path":"/tmp/e2e-m2/s9"}
+[s9] <- 21 sftp/list ok {"entries":[{"kind":"directory","modifiedAt":1795655336,"name":"folder","permissions":"0755","size":4096,"uri":"sftp:/tmp/e2e-m2/s9/folder"},{"contentType":"text/plain","kind":"file","modifiedAt":1795655336,"name":"alpha-renamed.txt","permissions":"0644","size":5,"uri":"sftp:/tmp/e2e-m2/s9/alpha-renamed.txt"}]} (5ms)
+[s9] -> 22 sftp/delete {"connectionId":"e2e-s9","path":"/tmp/e2e-m2/s9/no-such-file.txt"}
+[s9] <- 22 sftp/delete ERROR SFTP operation failed: No such file: No such file (2ms)
+[s9]    evidence: delete nonexistent -> -32000: SFTP operation failed: No such file: No such file
+[s9] -> 23 sftp/rename {"connectionId":"e2e-s9","sourcePath":"/tmp/e2e-m2/s9/no-such-file.txt","targetPath":"/tmp/e2e-m2/s9/whatever.txt"}
+[s9] <- 23 sftp/rename ERROR SFTP operation failed: No such file: No such file (3ms)
+[s9]    evidence: rename nonexistent -> -32000: SFTP operation failed: No such file: No such file
+[s9] -> 24 ping {"probe":"alive"}
+[s9] <- 24 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s9] -> 25 sftp/delete {"connectionId":"e2e-s9","path":"/tmp/e2e-m2/s9","recursive":true}
+[s9] <- 25 sftp/delete ok {"success":true} (16ms)
+[s9] cleanup: /tmp/e2e-m2/s9 deleted (16ms)
+[s9] RESULT s9 PASS — rename/delete ok: listing=[folder, alpha-renamed.txt], negatif error bersih (-32000/-32000), ping hidup
+
+===== scenario s10 (inline write cap: 2 MiB rejected) =====
+> node e2e/driver.mjs s10 --data-dir %TEMP%\e2e-m2\data\s10 --password-file %TEMP%\e2e-m2\creds\password.txt --username e2e --bytes 2097152 >> e2e\evidence\m2-scenarios.log 2>&1
+[s10] fixture generated: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s10-2097152.bin (2097152 random bytes)
+[s10] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s10] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (78ms)
+[s10]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s10] -> 2 connection/connect {"connection":{"id":"e2e-s10","name":"e2e s10","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s10] <- 2 connection/connect ok {"success":true} (1ms)
+[s10] -> 3 ssh/connect {"connectionId":"e2e-s10"}
+[s10] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s10] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s10] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:SQJ4egD80OLEBnDABo9FB/07m+5RuDOXQ8nUo9RbwHc
+[s10]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s10] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s10","createdAt":1795655351,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s10","port":2222,"state":"connected","username":"e2e"} (158ms)
+[s10]    fixture: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s10-2097152.bin size=2097152B -> base64 2796204B inline
+[s10] -> 4 sftp/write {"connectionId":"e2e-s10","path":"/tmp/e2e-m2/s10/inline.bin","dataBase64":"QjEbKXDzwrr7MZXVsDbop3X5WY4/SUmS7blTOhvh8/YvoyhmKTdygdVn5tgfV8gPWghj28j+GNzF34IFGKNnNhGmUZLdnltcQubRw32e0LYAVhEhe2z01Yq7FZn2VdGsLxKGVmWs9At3URknhmaC8swRB9JoPZ4XxMM4MUa3OxgHggLkfhNd2f9CeSfH890selhVlP1SaDOsVmlZv7ZqdgCBFTFwYzgQ6hnQ9PjxH0gg/ttUN+VZTVxpTHRMoTUB8RRmdQGswiClRJs4ceZHk1R+oaIU081XdEmYOB7MpMs3A0/VOUxQZWPgOegsdMHXgB2XoR4LkdrWXorvjgN0qjn6pIGGGs4IjtdYYorxXDSZX0xLeaybsSzcun2ZNiQkayjQQqVCzdAc3lNRwydoNJuMj4lhGtzBL4u1n5wicC7JOR09q43H5m/5A59VK5N9yEdMsk7EXovcAjeVoZsdig0FZ48iTLcKYUKXOfrXqxtBmXZaUFeQqBaRos9yHJvEAHJjmEEg47I0cE+zVzJD3wikig0dBiNvHvvQ0aHG+TjW11ecrejRtemex8dnktHz9H0RL+RSqPB5YQR7PEgl8lWeYuTqzPFX4hReI8N1f2XVg18qyY657Djjy3wVW6NRZU57eg1YmxTbE71L7F7MPSCvSXqFXS11KXCBAhEI1s3NecUYelnxUNvPXRRwoAYsJzj07NrTHR2xGf4YhGdXEdSh/IRGDPHRK5/RJZShjpilaBbWlmYnMH+lMM+6xG3O4q3nkPDtAcbxHAPF25e5RDEYdoGo9u1qCLqET08YGJsukhBfu3PjpI4gOncJUbxddi/VOgrkzR/qNX3Eyen83lOdBqboMF1nh6b+xhz0GoudLGTG3rBXsGxn37Y9fe3v7Oc7sTeummyK3d0oKSSd0NUzkufhRO10xpC6OqcCfy2mJsm5RM03wzvmE7zIOvX+wNqtyeE76jeaInfzGwL5KyAfVnm6OWp3QbuyDD+nq2fMGJIjxTg7vh6RUEDk20DotyoqtIdJa5jzcSjx/UlcwKtKFK87vcTJbF8pl+kAXurM6h2MC/L1UfLvpyHooCDbAQYGzCF1XTdTY7KeSRdkIqqXhuIeGW+oh5LH9PW8d0+foJIjdgZDbO3IM9Gz+RYVLbCmXFn5uaFXbBfiZjoTYykr7c2sj4Erq7fsNMj3u666LXKIhDOp4tp2tkh2PnTQTtyo6RsycoMfZkO50G+YbzudR7I4ke8SwBSVyptNYVI0Qc+4Zgpzpd9ZwVzlxd9jEyM/xr6W7nbdpOgYAyOUW3FngCW/tThpAt9fv9wWR23A/LwxX9rjM2NSbF7HZNH/O7kax+I8jZVUfcrC5TxvlDBLSoxhNuHk7U0g7FE+9A0mYh6vbcafEUWOUjm2mATjOlgrkVnfFmJ82ZNeGIZ6N+XdlKTq1fSHflZf7JHV9+p3KvBY9/8nFMFKTMGHGu+EEsJWQWzf/dAO8gZaVDuE8DWl+MUgOfEd0K3v8Up6EnNm38NH7l+QWmNTcL38D1sXisGs8PmwGTSpQIRaUubox1rP0KyZ34yecEWh1NSNtYg6uwQU3TotQOEpkVlLPXeAjwCVfXmOKTky1xQpLWoXm+hNt4zHs1MLe1QDHuJ+cwghWdjk/eeo5/Tq32qXZqxc1VA/peHzGQfcIJxygi21tLQpVITpXcGvbnUZkjO9MSEzazJaxRtypEic04aUrN24bktFSR6YMMOwUe3AU4/2Qrgvh+RWvBUWt5KbQyfOwmSCk6Kpm0+A5MnctxiG30ZsahmB5GAvaKwzzAI9lhvDOdR1TIt1K1o09UcDNhmagzkiJDHUGMrdU4UtC2CfIV4+Dt5qa8cLrJHMOciNyBRYUToQ8Xx5yAtFsjAqZXmAHRQ2pcjWOeue7BZJpQSzgZiPZQww ...<truncated, 2796282 chars>
+[s10] <- 4 sftp/write ERROR Direct filesystem writes are limited to 1 MiB; use the streaming transfer API (57ms)
+[s10]    evidence: rejected -32000: Direct filesystem writes are limited to 1 MiB; use the streaming transfer API
+[s10] -> 5 sftp/stat {"connectionId":"e2e-s10","path":"/tmp/e2e-m2/s10/inline.bin"}
+[s10] <- 5 sftp/stat ERROR SFTP stat failed: No such file: No such file (10ms)
+[s10]    evidence: no remote file was created (-32000: SFTP stat failed: No such file: No such file)
+[s10] -> 6 ping {"probe":"alive"}
+[s10] <- 6 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s10]    local temp deleted: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s10-2097152.bin
+[s10] RESULT s10 PASS — inline write ditolak (2097152B > cap 1 MiB): "Direct filesystem writes are limited to 1 MiB; use the streaming transfer API", sidecar hidup
+
+===== scenario s2 (M1 regression smoke, key lane) =====
+> node e2e/driver.mjs s2 --data-dir %TEMP%\e2e-m2\data\s2 --key-file %TEMP%\e2e-m2\creds\e2e_key --username e2e >> e2e\evidence\m2-scenarios.log 2>&1
+[s2] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s2] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (81ms)
+[s2]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s2] -> 2 connection/test {"connection":{"id":"e2e-s2","name":"e2e s2","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"key","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"key_content":"<redacted>","passphrase":"<redacted>"}}}
+[s2] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s2] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s2] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:SQJ4egD80OLEBnDABo9FB/07m+5RuDOXQ8nUo9RbwHc
+[s2]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s2] <- 2 connection/test ok {"message":"SSH handshake, host-key verification, and authentication succeeded","success":true} (148ms)
+[s2] -> 3 connection/connect {"connection":{"id":"e2e-s2","name":"e2e s2","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"key","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"key_content":"<redacted>","passphrase":"<redacted>"}}}
+[s2] <- 3 connection/connect ok {"success":true} (1ms)
+[s2] -> 4 ssh/connect {"connectionId":"e2e-s2"}
+[s2] <- 4 ssh/connect ok {"authentication":"key","connectionId":"e2e-s2","createdAt":1795655358,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s2","port":2222,"state":"connected","username":"e2e"} (134ms)
+[s2] -> 5 ssh/status {"connectionId":"e2e-s2"}
+[s2] <- 5 ssh/status ok {"sessions":[{"authentication":"key","connectionId":"e2e-s2","createdAt":1795655358,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s2","port":2222,"state":"connected","username":"e2e"}]} (1ms)
+[s2] RESULT s2 PASS — test sukses; status connected (private key)
+
+===== run summary =====
+# s5  PASS  browse: / = 29 entri terurut dirs-first (diverifikasi ulang di driver), workdir=[sub, hello.txt, notes.txt], stat hello.txt size=14 kind=file modifiedAt ada; navigasi /tmp/e2e-m2/s5/sub ok; cleanup ok.
+# s6  PASS  round-trip 1 MiB: 4 frame upload (largest 262152B = chunk 262144B + 8B offset), 4 ack kontinu, finish response 1ms -> terminal completed +51ms, progress pertama transferred=0 / terakhir completed=1048576, stat size cocok, sha256 lokal b3d8d5e714c34f86ff07f4c3854c69a40b1e71b96aa510f54ba702c4df1c6c39 = download (5 chunk, satu short-read memecah chunk, kontinuitas utuh), disk hash equal, tanpa .part.
+# s7  PASS  16 MiB: 64 frame (largest 262152B, cap 262144+8 di-assert per kirim), finish response 1ms -> completion +341ms (non-blocking terbukti: RPC balik < completion, watchdog via event setelah 2 poll), download 65 chunk 4814ms, sha256 lokal 67b27b9cb950233c5b714900af75bc84b39e796ed2ebdf9e6ddb4f04bd7a8097 = download, tanpa .part.
+# s8  PASS  cancel mid-push: cancel RPC {success:true} 7ms, terminal cancelled +7ms via event; push loop benar-benar mid-push (event cancelled kedua menunjukkan transferred=262144); .part bersih (listing kosong dari staging), target absen (stat -32000), ping hidup.
+# s9  PASS  rename alpha.txt->alpha-renamed.txt + delete beta.txt tergambar di listing [folder, alpha-renamed.txt]; negatif delete/rename nonexistent = error bersih -32000 (bukan crash); ping hidup.
+# s10 PASS  sftp/write inline 2 MiB ditolak -32000: 'Direct filesystem writes are limited to 1 MiB; use the streaming transfer API'; tidak ada file remote tercipta (stat -32000); ping hidup.
+# s1  PASS  (M1 regression smoke, password lane) — test sukses, status connected, fingerprint TOFU dijawab sekali.
+# s2  PASS  (M1 regression smoke, key lane) — test sukses, status connected via ed25519.
+# cargo test dari backend/: exit 0, 125 passed; 0 failed; 12 ignored (integration live-container). Tidak ada kode backend yang berubah pada run ini.
+# Verifikasi cleanup independen: podman exec openssh-e2e ls -la /tmp/e2e-m2 -> direktori kosong; 0 fixture lokal tersisa di %TEMP%\e2e-m2\fixtures.
+# Temuan driver (dua retry s5 tercatat di atas): (1) sftp/mkdir bersifat satu level (openssh sftp-server tanpa recursive mkdir) — setup skenario kini naik level per level; (2) OpenSSH menjawab mkdir-pada-direktori-eksisting dengan Failure generik — mkdirParents mengonfirmasi tiap error dengan sftp/stat sebelum mengabaikannya. Bukan bug sidecar.
+
+===== flag verification: s6 with --chunk-size 65536 (1 MiB -> 16 frames expected) =====
+> node e2e/driver.mjs s6 --data-dir %TEMP%\e2e-m2\data\s6b --password-file %TEMP%\e2e-m2\creds\password.txt --username e2e --bytes 1048576 --remote-path /tmp/e2e-m2/s6b/fixture.bin --chunk-size 65536 --download-to %TEMP%\e2e-m2\fixtures\s6b.bin >> e2e\evidence\m2-scenarios.log 2>&1
+[s6] fixture generated: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s6-1048576.bin (1048576 random bytes)
+[s6] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s6] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (69ms)
+[s6]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s6] -> 2 connection/connect {"connection":{"id":"e2e-s6","name":"e2e s6","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s6] <- 2 connection/connect ok {"success":true} (1ms)
+[s6] -> 3 ssh/connect {"connectionId":"e2e-s6"}
+[s6] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s6] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s6] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:SQJ4egD80OLEBnDABo9FB/07m+5RuDOXQ8nUo9RbwHc
+[s6]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s6] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s6","createdAt":1795655421,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s6","port":2222,"state":"connected","username":"e2e"} (138ms)
+[s6] -> 4 sftp/delete {"connectionId":"e2e-s6","path":"/tmp/e2e-m2/s6b","recursive":true}
+[s6] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (11ms)
+[s6]    pre-clean: /tmp/e2e-m2/s6b absent (SFTP operation failed: No such file: No such file)
+[s6] -> 5 sftp/mkdir {"connectionId":"e2e-s6","path":"/tmp"}
+[s6] <- 5 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (1ms)
+[s6] -> 6 sftp/stat {"connectionId":"e2e-s6","path":"/tmp"}
+[s6] <- 6 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795655247,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (1ms)
+[s6]    mkdir /tmp: already exists
+[s6] -> 7 sftp/mkdir {"connectionId":"e2e-s6","path":"/tmp/e2e-m2"}
+[s6] <- 7 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (1ms)
+[s6] -> 8 sftp/stat {"connectionId":"e2e-s6","path":"/tmp/e2e-m2"}
+[s6] <- 8 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795655336,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2","size":4096} (1ms)
+[s6]    mkdir /tmp/e2e-m2: already exists
+[s6] -> 9 sftp/mkdir {"connectionId":"e2e-s6","path":"/tmp/e2e-m2/s6b"}
+[s6] <- 9 sftp/mkdir ok {"success":true} (3ms)
+[s6]    fixture: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s6-1048576.bin size=1048576 sha256=37fbdabf39b625e53787343b9f47b479fedb9ec98e121daf8ffb4222288913b3
+[s6] -> 10 sftp/upload/start {"connectionId":"e2e-s6","remotePath":"/tmp/e2e-m2/s6b/fixture.bin","size":1048576}
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"upload","fileName":"fixture.bin","phase":"staging","size":1048576,"status":"queued","taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40","transferred":0}
+[s6] <- 10 sftp/upload/start ok {"chunkSize":262144,"resumeOffset":0,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"} (2ms)
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"upload","phase":"staging","size":1048576,"status":"running","taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40","transferred":65536}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":65536,"offset":0,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":131072,"offset":65536,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":196608,"offset":131072,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":262144,"offset":196608,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":327680,"offset":262144,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":393216,"offset":327680,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":458752,"offset":393216,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":524288,"offset":458752,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":589824,"offset":524288,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":655360,"offset":589824,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":720896,"offset":655360,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":786432,"offset":720896,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":851968,"offset":786432,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":917504,"offset":851968,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":983040,"offset":917504,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"upload","phase":"staging","size":1048576,"status":"running","taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40","transferred":1048576}
+[s6] <- event sftp/upload/ack {"length":65536,"nextOffset":1048576,"offset":983040,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] -> 11 sftp/upload/finish {"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- 11 sftp/upload/finish ok {"accepted":1048576,"phase":"uploading","success":true,"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"} (1ms)
+[s6] -> 12 sftp/transfer/status {"taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40"}
+[s6] <- 12 sftp/transfer/status ok {"connectionId":"e2e-s6","direction":"upload","fileName":"fixture.bin","phase":"uploading","size":1048576,"status":"running","taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40","transferred":0} (0ms)
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"upload","phase":"uploading","size":1048576,"status":"running","taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40","transferred":262144}
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"upload","phase":"uploading","size":1048576,"status":"running","taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40","transferred":1048576}
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"upload","fileName":"fixture.bin","phase":"uploading","size":1048576,"status":"completed","taskId":"70f7d32c-3446-447b-a5bf-c4017c366b40","transferred":1048576}
+[s6]    evidence: frames=16 largestFrame=65544B chunk=262144B finishResponseMs=1 finishToCompletionMs=49
+[s6] -> 13 sftp/list {"connectionId":"e2e-s6","path":"/tmp/e2e-m2/s6b"}
+[s6] <- 13 sftp/list ok {"entries":[{"kind":"file","modifiedAt":1795655421,"name":"fixture.bin","permissions":"0644","size":1048576,"uri":"sftp:/tmp/e2e-m2/s6b/fixture.bin"}]} (10ms)
+[s6] -> 14 sftp/stat {"connectionId":"e2e-s6","path":"/tmp/e2e-m2/s6b/fixture.bin"}
+[s6] <- 14 sftp/stat ok {"group":"1000","groupGid":1000,"groupName":null,"kind":"file","mode":"0644","modifiedAt":1795655421,"owner":"1000","ownerName":null,"ownerUid":1000,"path":"/tmp/e2e-m2/s6b/fixture.bin","size":1048576} (1ms)
+[s6] -> 15 sftp/download/start {"connectionId":"e2e-s6","remotePath":"/tmp/e2e-m2/s6b/fixture.bin"}
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"download","fileName":"fixture.bin","size":1048576,"status":"queued","taskId":"096cdb95-2f1b-4eef-90d5-57896327015d","transferred":0}
+[s6] <- 15 sftp/download/start ok {"chunkSize":262144,"fileName":"fixture.bin","resumeOffset":0,"size":1048576,"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d"} (2ms)
+[s6] -> 16 sftp/download/next {"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d","offset":0}
+[s6] <- binary sftp/download/096cdb95-2f1b-4eef-90d5-57896327015d offset=0 bytes=261120
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"download","size":1048576,"status":"running","taskId":"096cdb95-2f1b-4eef-90d5-57896327015d","transferred":261120}
+[s6] <- 16 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":0,"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d"} (9ms)
+[s6] -> 17 sftp/download/next {"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d","offset":261120}
+[s6] <- binary sftp/download/096cdb95-2f1b-4eef-90d5-57896327015d offset=261120 bytes=261120
+[s6] <- 17 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":261120,"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d"} (13ms)
+[s6] -> 18 sftp/download/next {"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d","offset":522240}
+[s6] <- binary sftp/download/096cdb95-2f1b-4eef-90d5-57896327015d offset=522240 bytes=261120
+[s6] <- 18 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":522240,"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d"} (50ms)
+[s6] -> 19 sftp/download/next {"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d","offset":783360}
+[s6] <- binary sftp/download/096cdb95-2f1b-4eef-90d5-57896327015d offset=783360 bytes=261120
+[s6] <- 19 sftp/download/next ok {"eof":false,"fileName":"fixture.bin","length":261120,"offset":783360,"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d"} (7ms)
+[s6] -> 20 sftp/download/next {"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d","offset":1044480}
+[s6] <- binary sftp/download/096cdb95-2f1b-4eef-90d5-57896327015d offset=1044480 bytes=4096
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"download","size":1048576,"status":"running","taskId":"096cdb95-2f1b-4eef-90d5-57896327015d","transferred":1048576}
+[s6] <- 20 sftp/download/next ok {"eof":true,"fileName":"fixture.bin","length":4096,"offset":1044480,"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d"} (2ms)
+[s6] -> 21 sftp/download/finish {"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d"}
+[s6] <- event sftp/transfer/progress {"connectionId":"e2e-s6","direction":"download","fileName":"fixture.bin","size":1048576,"status":"completed","taskId":"096cdb95-2f1b-4eef-90d5-57896327015d","transferred":1048576}
+[s6] <- 21 sftp/download/finish ok {"success":true,"taskId":"096cdb95-2f1b-4eef-90d5-57896327015d"} (1ms)
+[s6]    evidence: download chunks=5 sha256=37fbdabf39b625e53787343b9f47b479fedb9ec98e121daf8ffb4222288913b3 durationMs=84
+[s6]    evidence: download persisted to C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s6b.bin (1048576B, disk hash equal)
+[s6] -> 22 sftp/delete {"connectionId":"e2e-s6","path":"/tmp/e2e-m2/s6b","recursive":true}
+[s6] <- 22 sftp/delete ok {"success":true} (9ms)
+[s6] cleanup: /tmp/e2e-m2/s6b deleted (9ms)
+[s6]    local temp deleted: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s6-1048576.bin
+[s6]    local temp deleted: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s6b.bin
+[s6] RESULT s6 PASS — round-trip ok: 1048576B sha256=37fbdabf39b625e5... finish→completed 49ms
+# flag verification PASS: --chunk-size 65536 on s6 -> frames=16 largestFrame=65544B (64 KiB + 8B offset), negotiated cap 262144B tetap tercatat, sha256 equal, round-trip PASS.
