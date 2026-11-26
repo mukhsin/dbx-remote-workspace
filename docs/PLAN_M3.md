@@ -48,7 +48,7 @@ Pilihan encoding + line ending per save dialog dan default settings (FR-3.8/3.9/
 Hijau: typecheck + smoke persist.
 
 ### U7 — E2E (eksekusi `docs/E2E_M3.md`)
-Hijau: 7/7 skenario dengan bukti hash.
+Hijau: 6/6 skenario (S12–S17) dengan bukti hash.
 
 ## Urutan & alur commit
 
@@ -56,4 +56,4 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7. Risiko Monaco-vs-single-file tidak
 
 ## Definisi selesai M3
 
-Seluruh unit hijau + E2E_M3 7/7 dengan bukti + `cargo test` hijau dari `backend/` + build satu file dengan ukuran tercatat + docs konsisten.
+Seluruh unit hijau + E2E_M3 6/6 (S12–S17) dengan bukti + `cargo test` hijau dari `backend/` + build satu file dengan ukuran tercatat + docs konsisten.

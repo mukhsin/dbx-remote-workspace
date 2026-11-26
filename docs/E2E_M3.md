@@ -31,7 +31,7 @@ Setiap skenario: satu perintah driver, satu expected, bukti output dicatat ke `e
 
 ## Kriteria selesai
 
-- Tujuh skenario hijau dengan bukti (hash + log driver), bukan klaim.
+- Enam skenario (S12–S17) hijau dengan bukti (hash + log driver), bukan klaim.
 - `cargo test` hijau dari `backend/`; tidak ada perubahan backend di luar unit M3 yang terjelaskan.
 - `e2e/README.md` diperbarui bila driver dapat flag baru (mis. `--conflict`, `--encoding`).
 - Container dan temp dir dibersihkan; fixture remote `/tmp/e2e-m3/` dibersihkan lewat SFTP.
