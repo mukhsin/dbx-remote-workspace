@@ -52,11 +52,11 @@ Transfer 100 MB (timur recorded), open log 4.3 MB (waktu sampai halaman pertama)
 Hijau: angka tercatat di `e2e/evidence/perf-m5.log`.
 
 ### U8 — Runbook in-host (butuh user)
-Eksekusi `docs/E2E_M5.md` S28–S32: install `.dbxp` di DBX Desktop, alur connect/browse/upload/download drag-and-drop, mode Web/Docker, dan pass UI acceptance 17/18/21/22 (tema, restore workspace, bahasa, font). User menjalankan, saya mencatat bukti/temuan.
+Eksekusi `docs/E2E_M5.md` S29–S32: install `.dbxp` di DBX Desktop, alur connect/browse/upload/download drag-and-drop, mode Web/Docker, dan pass UI acceptance 17/18/21/22 (tema, restore workspace, bahasa, font). User menjalankan, saya mencatat bukti/temuan.
 
 ## Risiko & mitigasi
 
-1. **DBX host adalah pihak luar** — runbook M5 butuh instalasi DBX Desktop dan environment Web/Docker (Docker tidak tersedia di mesin ini; Web/Docker env harus disiapkan user). Semua yang bisa diotomasi diselesaikan dulu di S27–S28.
+1. **DBX host adalah pihak luar** — runbook M5 butuh instalasi DBX Desktop dan environment Web/Docker (Docker tidak tersedia di mesin ini; Web/Docker env harus disiapkan user). Semua yang bisa diotomasi diselesaikan dulu di S28–S29.
 2. **`.dbxp` tooling versi** — pin versi CLI (referensi pin 0.1.3); bila format berubah, anchor checksums.json memungkinkan verifikasi manual.
 3. **Static-link Windows** tidak relevan seperti musl Linux; yang dicatat: binary Windows tidak boleh butuh runtime di luar yang di-install DBX (uji di mesin bersih via runbook).
 
