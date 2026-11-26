@@ -17,6 +17,9 @@ russh-sftp = "3"
 # mirroring the reference plugin's model.rs.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Log search regex (PLAN_M4 contract decision 5): the reference's zero-dep
+# SimpleRegex subset is replaced by the regex crate behind the same seam.
+regex = "1"
 tokio = { version = "1", features = ["full"] }
 # sftp/read responses and sftp/write payloads cross the RPC boundary as
 # base64; staging names take uuid v4 ids (reference versions, MIT extraction).
