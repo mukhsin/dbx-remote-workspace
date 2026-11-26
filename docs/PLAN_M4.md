@@ -1,90 +1,90 @@
-# PLAN M4, rencana pengerjaan
+# PLAN M4, work plan
 
-Rencana pengerjaan M4 Log Viewer. Deliverable `docs/REQUIREMENTS.md` section 9: "Log explorer MVP siap produksi"; acceptance 12–16 dan 23–26. Rencana pengetesan: `docs/E2E_M4.md`. Konteks audit: `docs/AUDIT.md`.
+Work plan for M4 Log Viewer. Deliverable `docs/REQUIREMENTS.md` section 9: "Production-ready log explorer MVP"; acceptance 12–16 and 23–26. Test plan: `docs/E2E_M4.md`. Audit context: `docs/AUDIT.md`.
 
-Dokumen ini mandiri. Anchor diverifikasi explorer 2026-11-26 terhadap B = `D:\Code\dbx-remote-workspace-refs\repos\dbx-logviewer`; nomor baris mengacu ke repo itu apa adanya.
+This document is self-contained. Anchors were explorer-verified on 2026-11-26 against B = `D:\Code\dbx-remote-workspace-refs\repos\dbx-logviewer`; line numbers refer to that repo as-is.
 
-## Fakta kunci dari audit anchor
+## Key facts from the audit anchor
 
-1. **Pipeline logviewer nol parsing terstruktur** — terkonfirmasi: tidak ada serde-parse/JSON di jalur log backend maupun UI. Semua isi FR-4.8/4.13/4.15/4.16/4.17/4.18 adalah **kerja baru**, bukan ekstraksi.
-2. Yang berharga dari B murni mekanik pembacaan: scan/pagination/context (`search.rs`), tail polling (`tail.rs`), export chunk (`download.rs`), `is_log_name` (`path.rs` L16–23, termasuk suffix numerik rotasi `audit.log.1`).
-3. Sampel kalibrasi terverifikasi empiris (folder `refs\log-sample\`, **tidak di-commit**): hostlogic.log 4.371.096 byte / 35.503 baris / 7.513 entri (baris berawalan timestamp) / 6.995 baris ber-substring "ERROR"; sibs-profiler.log 251.234 byte / 1.109 / 592 / 34. Baris lanjutan = total − entri (27.990 dan 517), cocok dengan tabel REQUIREMENTS section 4.
+1. **The logviewer pipeline has zero structured parsing** — confirmed: no serde-parse/JSON anywhere in the backend log path nor the UI. All of FR-4.8/4.13/4.15/4.16/4.17/4.18 is **new work**, not extraction.
+2. What is valuable in B is purely reading mechanics: scan/pagination/context (`search.rs`), tail polling (`tail.rs`), export chunk (`download.rs`), `is_log_name` (`path.rs` L16–23, including the rotation numeric suffix `audit.log.1`).
+3. Calibration samples empirically verified (folder `refs\log-sample\`, **not committed**): hostlogic.log 4,371,096 bytes / 35,503 lines / 7,513 entries (timestamp-prefixed lines) / 6,995 lines containing the substring "ERROR"; sibs-profiler.log 251,234 bytes / 1,109 / 592 / 34. Continuation lines = total − entries (27,990 and 517), matching the REQUIREMENTS section 4 table.
 
-## Keputusan kontrak yang dipin (divergensi dari referensi dicatat eksplisit)
+## Borrowed contract decisions (divergences from the reference recorded explicitly)
 
-1. **`file` = path remote absolut** (validasi lewat `security/path_validation` M2), bukan model root-shortname relatif B (`safe_join` path.rs L70–92). Tab Files M2 sudah berbasis path absolut; tidak ada konsep log roots di plugin kita.
-2. **Urutan pipeline: parse → entri → filter.** Referensi memfilter baris mentah (`match_line` search.rs L81); FR-4.15 mewajibkan baris lanjutan mengikuti entrinya, jadi filter bekerja di level entri. Konsekuensi tercatat: baris tanpa timestamp tidak pernah dibuang karena time filter (perilaku B L107 justru yang kita hindari).
-3. **Level terstruktur, bukan substring.** B mencocokkan level dengan substring case-insensitive (search.rs L99) — "ERR" menyentuh "ERROR". Fix ekstraksi AUDIT: token pembatas, mapping TRACE..FATAL.
-4. **Time parsing tz-aware.** Port scanner lenient `parse_time_num` (search.rs L214–271, termasuk heuristik stop `k > j + 30` L261 dan `days_from_civil` L178) tapi **buang hardwire `+28800` di L194**; offset dari suffix (`Z`, `±hh[:mm]`); timestamp naive dibandingkan apa adanya (naive-vs-naive), suffix mengubah ke epoch.
-5. **Regex pakai crate `regex`** di balik seam yang sama (`Option<&Regex>`), menggantikan `SimpleRegex` (B `regex.rs`, subset zero-dep, terkonfirmasi skippable). Fallback substring untuk baris >100 KB (search.rs L84–87) dipertahankan. Dependency baru tercatat: `regex = "1"`.
-6. **Payload tail lewat binary channel** `logs/tail/<streamId>` (koreksi REQUIREMENTS via AUDIT correction #3): frame binary berisi baris lengkap UTF-8; kontrol (reset/rotasi/EOF) lewat event JSON. B mengirim semua sebagai JSON event — tidak dibawa.
-7. **Rotasi identity-based** (FR-4.12): size + mtime wajib, inode best-effort via extended stat bila server mendukung; reopen saat shrink **dan** saat perubahan same-size (kegagalan mode B: hanya length-shrink, tail.rs L58–59).
-8. **Export byte-offset single-pass** (fix kuaratik B `download.rs` L49–59 yang re-scan dari 0 tiap call); tetap laporkan `nextLine`/`eof`; cap chunk: 5.000 baris atau 1 MiB, mana yang lebih dulu.
-9. **Kap dipin dari B**: `MAX_RETURN_LINES = 20000` (main.rs L43, alasan cap JSON 8 MiB tetap relevan), `MAX_PAGE_SIZE = 500` (L45), `lastN` tail default 200 min 1000 (tail.rs L32), context max 20 (search.rs L31). Poll tail remote **2 s** (tail.rs L99; kita tidak punya mode lokal).
-10. **streamId** format `{connectionId}:{file}:{millis}` dengan stop kaskade prefix `"{id}:"` (tail.rs L42, lifecycle.rs L94–102) — dipin polanya; lifecycle disconnect M2 ikut menghentikan stream.
+1. **`file` = absolute remote path** (validated through M2 `security/path_validation`), not B's root-relative shortname model (`safe_join` path.rs L70–92). The M2 Files tab is already absolute-path based; there is no log-roots concept in our plugin.
+2. **Pipeline order: parse → entries → filter.** The reference filters raw lines (`match_line` search.rs L81); FR-4.15 requires continuation lines to follow their entry, so the filter works at the entry level. Recorded consequence: lines without a timestamp are never dropped by the time filter (B's L107 behavior is exactly what we avoid).
+3. **Structured level, not substring.** B matches levels with a case-insensitive substring (search.rs L99) — "ERR" touches "ERROR". AUDIT extraction fix: delimiter tokens, TRACE..FATAL mapping.
+4. **Time parsing tz-aware.** Port the lenient scanner `parse_time_num` (search.rs L214–271, including the stop heuristic `k > j + 30` L261 and `days_from_civil` L178) but **drop the hardwired `+28800` at L194**; offset from the suffix (`Z`, `±hh[:mm]`); naive timestamps compared as-is (naive-vs-naive), a suffix converts to epoch.
+5. **Regex via the `regex` crate** behind the same seam (`Option<&Regex>`), replacing `SimpleRegex` (B `regex.rs`, zero-dep subset, confirmed skippable). The substring fallback for lines >100 KB (search.rs L84–87) is kept. New dependency recorded: `regex = "1"`.
+6. **Tail payload over the binary channel** `logs/tail/<streamId>` (REQUIREMENTS correction via AUDIT correction #3): binary frames carry complete UTF-8 lines; control (reset/rotation/EOF) via JSON events. B sends everything as JSON events — not carried over.
+7. **Identity-based rotation** (FR-4.12): size + mtime required, inode best-effort via extended stat when the server supports it; reopen on shrink **and** on same-size change (B's mode failure: length-shrink only, tail.rs L58–59).
+8. **Export single-pass byte-offset** (fix B's quadratic `download.rs` L49–59 which re-scans from 0 on every call); still report `nextLine`/`eof`; chunk cap: 5,000 lines or 1 MiB, whichever first.
+9. **Caps borrowed from B**: `MAX_RETURN_LINES = 20000` (main.rs L43, the 8 MiB JSON cap reason still holds), `MAX_PAGE_SIZE = 500` (L45), `lastN` tail default 200 min 1000 (tail.rs L32), context max 20 (search.rs L31). Remote tail poll **2 s** (tail.rs L99; we have no local mode).
+10. **streamId** format `{connectionId}:{file}:{millis}` with the `"{id}:"` prefix cascade stop (tail.rs L42, lifecycle.rs L94–102) — pattern borrowed; M2 lifecycle disconnect also stops streams.
 
-## Unit kerja (poteto: satu unit = satu commit hijau)
+## Units of work (poteto: one unit = one green commit)
 
-### U1 — `backend/src/logs/path` (ekstraksi kecil)
-`is_log_name` + `ALLOWED_EXTS = ["log","out"]` (B path.rs L16–23, main.rs L41) dengan test rotasinya (path.rs L150–158). Apache-2.0 dicatat di header.
+### U1 — `backend/src/logs/path` (small extraction)
+`is_log_name` + `ALLOWED_EXTS = ["log","out"]` (B path.rs L16–23, main.rs L41) with its rotation tests (path.rs L150–158). Apache-2.0 recorded in the header.
 
 ### U2 — `backend/src/logs/filter`
-`match_line` versi entri: keyword multi-word AND case-sensitive (search.rs L92–97), level terstruktur (keputusan 3), regex crate seam (keputusan 5), rentang waktu pakai parser baru (keputusan 4). Pagination + context window: port mekanik `expand_context` (search.rs L113–140, cap context 20, second-pass) tapi dijalankan atas entri hasil parse, bukan re-scan byte 0 per call bila parser menyimpan index entri (offset entri disimpan saat parse — context jadi O(window), bukan O(file)).
-Hijau: unit test semua kombinasi filter + kasus pin dari B (L309–311 untuk perilaku time, diganti perilaku entri).
+`match_line` entry version: multi-word AND case-sensitive keyword (search.rs L92–97), structured level (decision 3), regex crate seam (decision 5), time ranges via the new parser (decision 4). Pagination + context window: port the `expand_context` mechanics (search.rs L113–140, context cap 20, second-pass) but run it over parsed entries, not a byte 0 re-scan per call, when the parser keeps an entry index (entry offsets stored at parse time — context becomes O(window), not O(file)).
+Green: unit tests for all filter combos + pin cases from B (L309–311 for time behavior, replaced by entry behavior).
 
-### U3 — `backend/src/logs/parser` (FRESH — tidak ada leluhur di kedua referensi)
-- Model baris: entri (baris berawalan timestamp) + baris lanjutan (FR-4.15) — grup stack trace/payload multiline ke entri asal; baris lanjutan tidak pernah hilang dan tidak dihitung entri (FR-4.14 tetap: baris gagal parse tampil mentah).
-- Parser Log4j `yyyy-MM-dd HH:mm:ss,SSS LEVEL logger (location) - msg`; plain-text fallback.
-- Parser JSON lines (FR-4.8): kenali nama field umum (timestamp/time/@timestamp/ts/date, level/severity/lvl, message/msg), nested di-flatten notasi titik.
-- Ekstraksi payload JSON di dalam message (`Request Message={...}` satu baris) dan XML (FR-4.16: compact satu baris setelah `request =`/`response =`, dan pretty multiline) → payload terstruktur.
-- Formatter payload rapi (FR-4.18): output dibentuk dari struktur parse, indentasi konsisten, compact maupun berantakan masuk sama.
-- Auto-detect (FR-4.13): sampel baris awal, coba parser berurutan, pilih rasio sukses tertinggi, ambang miss → plain text; parser bisa dipaksa manual per file.
-- Custom regex parser (FR-4.17): konfigurasi named capture group (timestamp/level/message) dari settings, ikut rantai auto-detect.
-Hijau: unit test dengan fixture sintetis mini di repo (bentuk sama dengan sampel nyata) + angka pin: fixture 5 entri/7 baris dsb. Kalibrasi sampel penuh ditunda ke E2E (sampel tidak masuk repo).
+### U3 — `backend/src/logs/parser` (FRESH — no ancestor in either reference)
+- Line model: entries (timestamp-prefixed lines) + continuation lines (FR-4.15) — stack trace/multiline payload groups attach to their originating entry; continuation lines are never lost and never counted as entries (FR-4.14 still holds: unparseable lines render raw).
+- Log4j parser `yyyy-MM-dd HH:mm:ss,SSS LEVEL logger (location) - msg`; plain-text fallback.
+- JSON lines parser (FR-4.8): recognize common field names (timestamp/time/@timestamp/ts/date, level/severity/lvl, message/msg), nested flattened to dot notation.
+- JSON payload extraction inside the message (`Request Message={...}` one line) and XML (FR-4.16: compact one-line after `request =`/`response =`, and pretty multiline) → structured payload.
+- Neat payload formatter (FR-4.18): output built from the parsed structure, consistent indentation, compact and messy inputs converge.
+- Auto-detect (FR-4.13): sample the first lines, try parsers in order, pick the highest success ratio, miss threshold → plain text; a parser can be forced manually per file.
+- Custom regex parser (FR-4.17): named capture group config (timestamp/level/message) from settings, joins the auto-detect chain.
+Green: unit tests with mini synthetic fixtures in the repo (same shapes as the real samples) + pinned figures: fixture 5 entries/7 lines etc. Full-sample calibration deferred to E2E (samples stay out of the repo).
 
 ### U4 — `backend/src/logs/{reader,tail}`
-- Reader incremental berbasis offset byte (NFR-2.1): baca terbatas, `nextOffset`, `truncated`; tanpa load seluruh file.
-- Tail di atas transport M2 (satu session per koneksi): initial last-N (probe 256 KB, buang baris setengah-cut — port tail.rs L203–212), poll 2 s (keputusan 9), chunk baca 1 MB dengan backtrack baris setengah-cut (tail.rs L238–261), rotasi identity-based (keputusan 7), stop registry prefix (keputusan 10), payload binary channel + event kontrol (keputusan 6).
-Hijau: unit test probe/backtrack/rotasi-state; integration tail terhadap container: append → frame terima; truncate same-size → reset terdeteksi.
+- Incremental byte-offset reader (NFR-2.1): bounded reads, `nextOffset`, `truncated`; no whole-file load.
+- Tail on top of the M2 transport (one session per connection): initial last-N (256 KB probe, discard half-cut lines — port tail.rs L203–212), 2 s poll (decision 9), 1 MB read chunks with half-cut line backtrack (tail.rs L238–261), identity-based rotation (decision 7), prefix stop registry (decision 10), binary channel payload + control events (decision 6).
+Green: probe/backtrack/rotation-state unit tests; integration tail against the container: append → frames received; same-size truncate → reset detected.
 
-### U5 — `backend/src/logs/search` (orkestrasi)
-Search = parse (cache bounded per file, NFR-2.7) → filter entri → sort asc/desc → slice halaman → context window → `{total, page, pageSize, truncated, entries}`. Export chunked byte-offset single-pass (keputusan 8). Multi-condition filter (FR-4.6) diterima backend sebagai daftar kondisi terstruktur dengan join AND/OR.
-Hijau: unit test pagination/context/AND-OR; integration search ke container dengan baseline independen.
+### U5 — `backend/src/logs/search` (orchestration)
+Search = parse (bounded per-file cache, NFR-2.7) → entry filter → sort asc/desc → page slice → context window → `{total, page, pageSize, truncated, entries}`. Chunked single-pass byte-offset export (decision 8). Multi-condition filter (FR-4.6) accepted by the backend as a list of structured conditions with AND/OR joins.
+Green: pagination/context/AND-OR unit tests; integration search against the container with an independent baseline.
 
-### U6 — Dispatch `logs/browse|read|search|tail/start|tail/stop|export` + konsistensi manifest
-Nama method final mengikuti REQUIREMENTS section 6 (`logs/open, logs/read, logs/tail/start, logs/tail/stop, logs/search`; export = `logs/export` baru, dicatat). Unknown → method_not_found pola M1.
-Hijau: `cargo test` hijau dari `backend/`; dispatch test pola M1.
+### U6 — Dispatch `logs/browse|read|search|tail/start|tail/stop|export` + manifest consistency
+Final method names follow REQUIREMENTS section 6 (`logs/open, logs/read, logs/tail/start, logs/tail/stop, logs/search`; export = new `logs/export`, recorded). Unknown → method_not_found M1 pattern.
+Green: `cargo test` green from `backend/`; dispatch tests M1 pattern.
 
-### U7 — Frontend log explorer (fresh, Svelte)
-Virtualized rendering (FR-4.11 — wajib, buffer 20.000 entri), filter builder AND/OR (FR-4.6), quick-time buttons + distbar + pagination (pola salvage dari B `ui/app.js`: escape/stash highlight L14–41, event shim L402–413, quick-time L146–152, distbar L49–63 — pola logika diport, tulisan diterjemahkan EN/ID), export save loop. Tail render konsumsi binary channel via bridge `onBinary`.
-Hijau: typecheck 0 + build satu file + unit test state (filter builder, pagination).
+### U7 — Log explorer frontend (fresh, Svelte)
+Virtualized rendering (FR-4.11 — required, 20,000-entry buffer), AND/OR filter builder (FR-4.6), quick-time buttons + distbar + pagination (salvage patterns from B `ui/app.js`: escape/stash highlight L14–41, event shim L402–413, quick-time L146–152, distbar L49–63 — logic patterns ported, prose translated EN/ID), export save loop. Tail rendering consumes the binary channel via the bridge `onBinary`.
+Green: typecheck 0 + single-file build + state unit tests (filter builder, pagination).
 
-### U8 — E2E (eksekusi `docs/E2E_M4.md`)
-Hijau: seluruh skenario E2E_M4 hijau dengan bukti + baseline independen.
+### U8 — E2E (execute `docs/E2E_M4.md`)
+Green: all E2E_M4 scenarios green with evidence + independent baseline.
 
-## Urutan & alur commit
+## Order & commit flow
 
-U1 → U2 → U3 → U4 → U5 → U6 → **E2E (U8 bisa mulai parsial setelah U6)** → U7 → tutup E2E penuh. Dependency baru tercatat di U2: `regex = "1"`. Sampel log tidak pernah di-commit; masuk container via `podman cp` saat E2E dan dihapus bersih.
+U1 → U2 → U3 → U4 → U5 → U6 → **E2E (U8 can start partially after U6)** → U7 → close full E2E. New dependency recorded in U2: `regex = "1"`. Log samples never committed; they enter the container via `podman cp` during E2E and are removed cleanly.
 
-## Risiko & mitigasi
+## Risks & mitigations
 
-1. **Parser adalah kerja baru terbesar** — fixture sintetis kecil di unit test dulu, sampel penuh hanya di E2E; angka baseline dihitung independen (awk/grep di container), bukan diklaim.
-2. **Cache parser per file bisa memakan memori** (NFR-2.7): cache bounded (LRU kecil, mis. 4 file) + index entri ringan (offset byte + level), isi baris tetap dibaca on-demand.
-3. **Tail same-size truncation** — S25 (E2E_M4) memin kasus ini karena deteksi length-shrink saja terbukti rapuh (AUDIT gotcha #6).
-4. **Virtualisasi + payload besar** — jangan render payload formatted inline di daftar; hanya saat entri dibuka (FR-4.18: stream tetap satu baris per entri).
+1. **The parser is the largest new work** — small synthetic fixtures in unit tests first, full samples only in E2E; baseline figures computed independently (awk/grep in the container), not claimed.
+2. **The per-file parser cache can eat memory** (NFR-2.7): bounded cache (small LRU, e.g. 4 files) + light entry index (byte offset + level), line content still read on-demand.
+3. **Tail same-size truncation** — S25 (E2E_M4) pins this case because length-shrink-only detection proved fragile (AUDIT gotcha #6).
+4. **Virtualization + large payloads** — never render the formatted payload inline in the list; only when an entry opens (FR-4.18: the stream stays one line per entry).
 
-## Definisi selesai M4
+## M4 definition of done
 
-Seluruh unit hijau + E2E `docs/E2E_M4.md` lengkap dengan baseline independen + `cargo test` hijau dari `backend/` + UI smoke (typecheck 0, build satu file, render sampel via dev server) + docs konsisten.
+All units green + E2E `docs/E2E_M4.md` complete with independent baseline + `cargo test` green from `backend/` + UI smoke (typecheck 0, single-file build, sample render via dev server) + docs consistent.
 
-## Status lingkungan pasca-M3 (serah terima, 2026-11-26)
+## Post-M3 environment status (handover, 2026-11-26)
 
-Kondisi saat M3 ditutup, diverifikasi ulang sebelum M4 mulai.
+State at M3 close, re-verified before M4 started.
 
-- M3 mendarat di `main` `93c6130`, tree bersih, nol perubahan backend, 132 test UI hijau, `cargo test` 151 passed. Driver `e2e/driver.mjs` sudah bisa frame binary, spawn sidecar, dan `podman exec` sebagai ground truth; M4 tinggal menambah method `logs/*`, konsumsi channel `logs/tail/<streamId>`, dan helper baseline.
-- Container `openssh-e2e` dihapus sesuai kriteria cleanup M3. Provisioning ulang dengan env yang benar: `PASSWORD_ACCESS=true` plus `USER_PASSWORD=<pw>` (bukan `PASSWORD_ACCESS=<pw>`; kesalahan itu membuat image init menonaktifkan password auth dan M3 harus memperbaiki sshd in-place, tercatat di header `e2e/evidence/m3-scenarios.log`), `USER_NAME=e2e`, `PUBLIC_KEY=<isi id_ed25519.pub>`, port `127.0.0.1:2222:2222`.
-- Kredensial temp sudah terhapus (pola M1: `$LOCALAPPDATA/Temp/e2e-m1/creds`, password acak + keypair ed25519, generate ulang).
-- Sampel kalibrasi terverifikasi di disk 2026-11-26: `hostlogic.log` 4.371.096 byte, `sibs-profiler.log` 251.234 byte, angka persis fakta 3.
-- Dependency baru `regex = "1"` (keputusan 5) belum ada di `backend/Cargo.toml`; `cargo build` pertama M4 butuh jaringan untuk fetch.
-- Gotcha git-bash: `podman exec openssh-e2e ls /tmp/...` dari shell interaktif kena path-rewrite MSYS ke path Windows. Bungkus dalam `sh -c` atau jangan jalankan dari driver Node (driver tidak terpengaruh).
-- Worker sesi: `pi / zai/glm-5.3-flash` sesuai konvensi E2E_M3; pola M3 (satu unit satu commit hijau, delegate implementasi, lead review dan verifikasi tiap unit) terbukti dan bisa diulang.
+- M3 landed on `main` at `93c6130`, clean tree, zero backend changes, 132 UI tests green, `cargo test` 151 passed. The `e2e/driver.mjs` driver already handles binary frames, sidecar spawning, and `podman exec` as ground truth; M4 only adds the `logs/*` methods, consumption of the `logs/tail/<streamId>` channel, and baseline helpers.
+- The `openssh-e2e` container was removed per the M3 cleanup criteria. Reprovision with the right env: `PASSWORD_ACCESS=true` plus `USER_PASSWORD=<pw>` (not `PASSWORD_ACCESS=<pw>`; that mistake makes the image init disable password auth and forced M3 to fix sshd in place, recorded in the `e2e/evidence/m3-scenarios.log` header), `USER_NAME=e2e`, `PUBLIC_KEY=<id_ed25519.pub contents>`, port `127.0.0.1:2222:2222`.
+- Temp credentials already deleted (M1 pattern: `$LOCALAPPDATA/Temp/e2e-m1/creds`, random password + ed25519 keypair, regenerate).
+- Calibration samples verified on disk 2026-11-26: `hostlogic.log` 4,371,096 bytes, `sibs-profiler.log` 251,234 bytes, figures exactly per fact 3.
+- New dependency `regex = "1"` (decision 5) not yet in `backend/Cargo.toml`; M4's first `cargo build` needs network to fetch.
+- git-bash gotcha: `podman exec openssh-e2e ls /tmp/...` from an interactive shell hits MSYS path rewriting to Windows paths. Wrap in `sh -c` or don't run it from the Node driver (the driver is unaffected).
+- Session worker: `pi / zai/glm-5.3-flash` per the E2E_M3 convention; the M3 pattern (one unit one green commit, delegate implementation, lead review and verification per unit) proved out and can be repeated.

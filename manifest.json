@@ -143,30 +143,6 @@
           "label": "Remote Workspace Workbench"
         }
       }
-    },
-    "id": {
-      "name": "DBX Remote Workspace",
-      "description": "Manajer file SSH/SFTP, editor remote, dan penjelajah log dalam satu workbench DBX.",
-      "contributions": {
-        "io.github.mukhsin.remote-workspace.connection": {
-          "label": "Koneksi Remote Workspace",
-          "fields": {
-            "display_name": { "label": "Nama koneksi" },
-            "host": { "label": "Host SSH" },
-            "port": { "label": "Port" },
-            "username": { "label": "Nama pengguna" },
-            "auth_method": { "label": "Autentikasi" },
-            "password": { "label": "Kata sandi" },
-            "key_path": { "label": "File kunci privat" },
-            "key_content": { "label": "Isi kunci privat" },
-            "passphrase": { "label": "Frasa sandi kunci (opsional)" },
-            "default_remote_path": { "label": "Path remote default" }
-          }
-        },
-        "io.github.mukhsin.remote-workspace.workbench": {
-          "label": "Workbench Remote Workspace"
-        }
-      }
     }
   }
 }

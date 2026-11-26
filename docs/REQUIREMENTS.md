@@ -1,302 +1,302 @@
-# DBX Remote Workspace, dokumen requirement
+# DBX Remote Workspace, requirements document
 
-Sumber: [percakapan ChatGPT](https://chatgpt.com/share/6b06aeb2-6afc-83ec-94cf-ba4fdc73ef93), disusun ulang sebagai dokumen requirement.
+Source: [ChatGPT conversation](https://chatgpt.com/share/6b06aeb2-6afc-83ec-94cf-ba4fdc73ef93), restructured into a requirements document.
 
 Status: draft v1.6.
 
-Riwayat revisi:
+Revision history:
 - v1.1–v1.4 (owner):
-  - urutan tab Files, Logs, Editor
-  - UI dwibahasa
-  - font editor default Google Sans Code
-  - path input local ala FileZilla
-  - auto-detect parser dengan JSON dan XML
-  - custom parser regex
-  - payload JSON/XML tampil terformat rapi
-- v1.5 (koreksi faktual dari audit technical spike):
-  - hasil lengkap di AUDIT.md
-- v1.6 (owner, 2026-11-26): editor remote CodeMirror 6 menggantikan Monaco; alasan berbasis bukti di PLAN_M3 keputusan 1:
-  - worker Monaco berisiko di iframe opaque-origin
-  - ukuran: 3,75 MB min vs ~185 KB gzip CM6 pada build satu file yang selalu ter-parse
-  - referensi terbukti memakai CM6
+  - Files, Logs, Editor tab order
+  - bilingual UI
+  - default editor font Google Sans Code
+  - FileZilla-style local path input
+  - auto-detect parser with JSON and XML
+  - custom regex parser
+  - JSON/XML payload rendered neatly formatted
+- v1.5 (factual corrections from the technical spike audit):
+  - full results in AUDIT.md
+- v1.6 (owner, 2026-11-26): remote editor CodeMirror 6 replaces Monaco; evidence-based reasons in PLAN_M3 decision 1:
+  - the Monaco worker is risky in an opaque-origin iframe
+  - size: 3.75 MB min vs ~185 KB gzip CM6 on a single-file build that always parses
+  - the reference demonstrably uses CM6
 
-## 1. Ringkasan
+## 1. Summary
 
-DBX Remote Workspace adalah satu plugin untuk DBX (database client, dbxio.com). Plugin ini mengelola remote server melalui SSH/SFTP, mengedit file remote, dan menganalisis log, semuanya tanpa berpindah aplikasi. Pengalaman yang dituju: FileZilla untuk transfer file, editor remote ala VS Code, dan log explorer, di dalam satu workbench DBX.
+DBX Remote Workspace is one plugin for DBX (database client, dbxio.com). The plugin manages remote servers over SSH/SFTP, edits remote files, and analyzes logs, all without switching applications. The aimed-for experience: FileZilla for file transfer, a VS Code-like remote editor, and a log explorer, inside one DBX workbench.
 
-Plugin ini dibuat baru, bukan fork dari dua plugin referensi. Kode dari referensi diambil sebagian setelah audit.
+The plugin is built new, not a fork of the two reference plugins. Code from the references is taken partially after audit.
 
-## 2. Masalah yang diselesaikan
+## 2. Problem being solved
 
-Dua plugin DBX yang ada sekarang tidak memenuhi kebutuhan:
+The two existing DBX plugins do not meet the need:
 
-- `dbx-plugin-ssh` punya remote browse, tetapi hanya upload dan download. Tidak ada tampilan side by side local dan remote seperti FileZilla.
-- `dbx-logviewer` fungsinya sudah oke, tetapi UI masih berbahasa Cina dan stylenya kurang baik.
+- `dbx-plugin-ssh` has remote browse, but only upload and download. No side-by-side local and remote view like FileZilla.
+- `dbx-logviewer` works fine functionally, but its UI is in Chinese and its styling is poor.
 
-Satu plugin baru menggabungkan keduanya, menambah editor remote, dan memperbaiki UI.
+One new plugin combines both, adds the remote editor, and fixes the UI.
 
-## 3. Keputusan yang sudah disepakati
+## 3. Decisions already agreed
 
-| Keputusan | Pilihan |
+| Decision | Choice |
 | --- | --- |
-| Platform target | DBX Desktop dan DBX Web/Docker, keduanya |
-| Struktur plugin | Satu plugin, satu workbench, tiga tab: Files, Logs, Editor |
-| Bahasa UI | English dan Indonesia, bisa diganti di settings |
-| Tema | Token tema native DBX, terang dan gelap |
+| Target platform | DBX Desktop and DBX Web/Docker, both |
+| Plugin structure | One plugin, one workbench, three tabs: Files, Logs, Editor |
+| UI language | English and Indonesian, switchable in settings |
+| Theme | Native DBX theme tokens, light and dark |
 | Frontend | Svelte 5 + TypeScript + Vite |
-| Styling | Tailwind CSS + shadcn-svelte, ikon Lucide |
-| Editor kode | CodeMirror 6 |
-| Font editor | Google Sans Code sebagai default, bisa diganti di settings |
+| Styling | Tailwind CSS + shadcn-svelte, Lucide icons |
+| Code editor | CodeMirror 6 |
+| Editor font | Google Sans Code as default, switchable in settings |
 | Backend | Rust + Tokio, native sidecar |
-| SSH/SFTP | russh, reuse implementasi dari referensi setelah audit |
-| Transfer | Chunked binary transport, bukan Base64 di JSON-RPC |
-| Rilis | File plugin `.dbxp` independen |
-| Parser log | Auto-detect. Parser bawaan: pola Log4j, plain text, JSON, XML, timestamp umum. Parser regex custom dari user ikut dalam auto-detect |
+| SSH/SFTP | russh, reuse the reference implementation after audit |
+| Transfer | Chunked binary transport, not Base64 in JSON-RPC |
+| Release | Independent `.dbxp` plugin file |
+| Log parser | Auto-detect. Built-in parsers: Log4j pattern, plain text, JSON, XML, common timestamps. User custom regex parsers join the auto-detect chain |
 
-## 4. Kebutuhan fungsional
+## 4. Functional requirements
 
-### FR-1 Manajemen koneksi SSH
+### FR-1 SSH connection management
 
-- FR-1.1 Autentikasi dengan password, private key, dan SSH agent.
-- FR-1.2 Satu koneksi SSH dipakai bersama oleh tab Files, Logs, dan Editor. Berpindah tab tidak membuat koneksi ulang.
-- FR-1.3 Multi koneksi SSH aktif bersamaan.
-- FR-1.4 Koneksi tersimpan sebagai connection profile: nama, host, port, username, metode autentikasi, path remote default, strictHostKeyChecking.
-- FR-1.5 Verifikasi known_hosts yang ketat. Koneksi pertama meminta user memverifikasi fingerprint. Koneksi berikutnya menolak koneksi bila key berubah. Tidak ada opsi accept-all host keys.
-- FR-1.6 Dukungan ProxyJump mengikuti kemampuan plugin referensi SSH.
-- FR-1.7 Lifecycle koneksi mengikuti kontrak DBX: connection/test, connection/connect, connection/disconnect.
+- FR-1.1 Authentication with password, private key, and SSH agent.
+- FR-1.2 One SSH connection shared by the Files, Logs, and Editor tabs. Switching tabs does not reconnect.
+- FR-1.3 Multiple SSH connections active at once.
+- FR-1.4 Connections stored as connection profiles: name, host, port, username, auth method, default remote path, strictHostKeyChecking.
+- FR-1.5 Strict known_hosts verification. The first connection asks the user to verify the fingerprint. Later connections reject when the key changed. No accept-all host keys option.
+- FR-1.6 ProxyJump support follows the SSH reference plugin's capability.
+- FR-1.7 Connection lifecycle follows the DBX contract: connection/test, connection/connect, connection/disconnect.
 
-### FR-2 Tab Files, file manager dual-pane
+### FR-2 Files tab, dual-pane file manager
 
-Layout empat area: toolbar, browser local di kiri, browser remote di kanan, transfer queue. Konsepnya FileZilla.
+Four-area layout: toolbar, local browser on the left, remote browser on the right, transfer queue. The concept is FileZilla.
 
-- FR-2.1 Drag file local ke panel remote untuk upload. Drag file remote ke panel local untuk download.
-- FR-2.2 Double-click folder untuk navigasi. Double-click file untuk membukanya di tab Editor.
+- FR-2.1 Drag local files to the remote pane to upload. Drag remote files to the local pane to download.
+- FR-2.2 Double-click a folder to navigate. Double-click a file to open it in the Editor tab.
 - FR-2.3 Context menu: rename, delete, copy path, properties.
-- FR-2.4 Multi-select dengan Ctrl dan Shift, untuk file maupun folder.
+- FR-2.4 Multi-select with Ctrl and Shift, for files and folders alike.
 - FR-2.5 Toolbar: refresh, new folder, upload, download, delete.
-- FR-2.6 Transfer queue dengan progress per file, status, dan cancellation.
-- FR-2.7 Bookmark direktori remote.
+- FR-2.6 Transfer queue with per-file progress, status, and cancellation.
+- FR-2.7 Bookmark remote directories.
 - FR-2.8 Breadcrumb navigation.
-- FR-2.9 Path input yang bisa diedit di atas panel local dan panel remote. Mengetik path lalu Enter memindahkan tampilan ke path tersebut, seperti FileZilla.
-- FR-2.10 Sorting berdasarkan name, size, modified date.
-- FR-2.11 Search atau filter nama file.
-- FR-2.12 Operasi file: create directory, rename, delete.
-- FR-2.13 Shortcut keyboard: F2 rename, Delete hapus, Ctrl+C copy, Ctrl+V paste atau upload, F5 refresh, Enter open, Backspace naik ke direktori induk.
+- FR-2.9 Editable path input above the local pane and the remote pane. Typing a path then Enter moves the view to that path, like FileZilla.
+- FR-2.10 Sorting by name, size, modified date.
+- FR-2.11 Search or filter file names.
+- FR-2.12 File operations: create directory, rename, delete.
+- FR-2.13 Keyboard shortcuts: F2 rename, Delete remove, Ctrl+C copy, Ctrl+V paste or upload, F5 refresh, Enter open, Backspace up to the parent directory.
 
-### FR-3 Tab Editor, editor file remote
+### FR-3 Editor tab, remote file editor
 
-- FR-3.1 Editor remote CodeMirror 6 dengan syntax highlighting.
+- FR-3.1 Remote editor CodeMirror 6 with syntax highlighting.
 - FR-3.2 Multiple editor tabs.
-- FR-3.3 Line numbers dan find/replace.
-- FR-3.4 Save dan Save As langsung ke remote.
-- FR-3.5 Indikator dirty state per tab.
-- FR-3.6 Reload file dari remote.
-- FR-3.7 Conflict detection sebelum overwrite. Saat save, plugin membandingkan hash atau metadata file dengan kondisi saat dibuka. Bila file berubah di remote, tampilkan conflict resolution, jangan overwrite diam-diam.
-- FR-3.8 Pilihan encoding: UTF-8, UTF-16, Latin-1.
-- FR-3.9 Pilihan line ending: LF dan CRLF.
-- FR-3.10 Batas ukuran file editor 5 MB, bisa diatur. File lebih besar diarahkan ke Log Viewer atau raw download. Save di atas 1 MiB wajib lewat transfer engine chunked dengan atomic rename, bukan tulis inline, karena jalur inline dibatasi 1 MiB. Konstanta batas editor ditegakkan di lapisan yang melakukan save, bukan dua lapisan berbeda.
-- FR-3.11 Font editor default Google Sans Code. Font dan opsi tampilan bisa diganti di settings.
+- FR-3.3 Line numbers and find/replace.
+- FR-3.4 Save and Save As straight to the remote.
+- FR-3.5 Per-tab dirty-state indicator.
+- FR-3.6 Reload the file from the remote.
+- FR-3.7 Conflict detection before overwrite. At save, the plugin compares the file's hash or metadata with the state at open. If the file changed on the remote, show conflict resolution; never overwrite silently.
+- FR-3.8 Encoding choice: UTF-8, UTF-16, Latin-1.
+- FR-3.9 Line ending choice: LF and CRLF.
+- FR-3.10 Editor file size limit 5 MB, configurable. Larger files are pointed to the Log Viewer or raw download. Saves above 1 MiB must go through the chunked transfer engine with atomic rename, not inline write, because the inline lane is capped at 1 MiB. The editor limit constant is enforced at the layer performing the save, not at two different layers.
+- FR-3.11 Default editor font Google Sans Code. Font and display options switchable in settings.
 
-### FR-4 Tab Logs, log explorer
+### FR-4 Logs tab, log explorer
 
-- FR-4.1 Live tail mengikuti pertumbuhan file log, dengan pause dan resume.
-- FR-4.2 Full-text search dan pencarian regex.
-- FR-4.3 Filter level log: TRACE, DEBUG, INFO, WARN, ERROR, FATAL.
-- FR-4.4 Filter rentang timestamp, from dan to.
-- FR-4.5 Filter keyword.
-- FR-4.6 Multi-condition filter dengan AND dan OR, dibangun lewat custom filter builder. Contoh kondisi: `level = ERROR AND timestamp >= 2026-11-25 14:00 AND message CONTAINS "ORA-"`.
-- FR-4.7 Highlight baris yang match.
-- FR-4.8 Parser JSON lines menampilkan field terstruktur. Baris yang kebanyakan teks dengan payload JSON di dalamnya tetap terparse, JSON-nya diekstrak menjadi field. Field timestamp, level, dan message dikenali dari nama yang umum, seperti timestamp, time, @timestamp, ts, date, level, severity, lvl, message, dan msg. Field nested diratakan dengan notasi titik agar bisa difilter.
-- FR-4.9 Grouping stack trace Java sebagai satu event multiline. (Dicantumkan di daftar fitur target, ditunda ke pasca-MVP sesuai tabel prioritas. Aturan baris lanjutan di FR-4.15 sudah mengelompokkan stack trace sebagai entri, jadi fitur ini tinggal lapisan presentasinya.)
-- FR-4.10 Export hasil filter ke file untuk diunduh.
-- FR-4.11 Virtualized rendering untuk daftar baris log.
-- FR-4.12 Deteksi rotasi log. Tail mendeteksi perubahan inode atau identitas file, membuka ulang file, dan melanjutkan stream. Deteksi tidak boleh hanya mengandalkan ukuran file.
-- FR-4.13 Auto-detect parser. Saat file dibuka, reader mengambil sampel baris awal, mencoba parser bawaan berurutan, dan memilih parser dengan rasio keberhasilan parse tertinggi. Bila tidak ada parser yang melewati ambang, file jatuh ke plain text. Parser bisa dipaksa manual per file dari UI, karena auto-detect bisa salah pada file campuran.
-- FR-4.14 Baris yang gagal parse tetap tampil sebagai teks mentah, tidak pernah hilang dari tampilan. Log yang tidak konsisten tetap bisa dibaca walau tidak terstruktur.
-- FR-4.15 Aturan baris lanjutan. Baris yang tidak berawalan timestamp adalah kelanjutan entri sebelumnya, bukan entri baru. Aturan ini mengelompokkan stack trace, payload XML multiline, dan payload multiline lain ke entri asalnya. Baris lanjutan tidak pernah hilang dan tidak pernah dihitung sebagai entri tersendiri di filter level.
-- FR-4.16 Parser XML payload. XML muncul di dalam message, dua bentuk: compact satu baris setelah `request =` atau `response =`, dan pretty-printed multiline. XML diekstrak dari message dan disimpan sebagai payload terstruktur. Log kantor tidak memakai file XML murni, jadi parser XML file penuh tidak masuk lingkup.
-- FR-4.17 Custom parser berupa konfigurasi regex dengan named capture group di settings, untuk format yang tidak dikenali parser bawaan. Parser hasil konfigurasi ikut dalam rantai auto-detect di FR-4.13.
-- FR-4.18 Tampilan payload terformat. Payload JSON dan XML tampil rapi saat entri dibuka atau di-expand. Bentuk compact satu baris dan bentuk multiline berantakan keduanya diformat ulang dari struktur hasil parse, dengan indentasi konsisten. Formatter tidak peduli payload asalnya sudah rapi atau belum, karena output dibentuk dari struktur, bukan dari teks asli. Stream tetap satu baris per entri, supaya live tail tetap cepat dan tampilan tidak meledak oleh payload besar.
+- FR-4.1 Live tail following log file growth, with pause and resume.
+- FR-4.2 Full-text search and regex search.
+- FR-4.3 Log level filter: TRACE, DEBUG, INFO, WARN, ERROR, FATAL.
+- FR-4.4 Timestamp range filter, from and to.
+- FR-4.5 Keyword filter.
+- FR-4.6 Multi-condition filter with AND and OR, built through a custom filter builder. Example condition: `level = ERROR AND timestamp >= 2026-11-25 14:00 AND message CONTAINS "ORA-"`.
+- FR-4.7 Highlight matching lines.
+- FR-4.8 JSON lines parser showing structured fields. Mostly-text lines with embedded JSON still parse; the JSON is extracted into fields. Timestamp, level, and message fields are recognized by common names, such as timestamp, time, @timestamp, ts, date, level, severity, lvl, message, and msg. Nested fields are flattened with dot notation so they can be filtered.
+- FR-4.9 Java stack trace grouping as one multiline event. (Listed in the target feature set, deferred to post-MVP per the priority table. The FR-4.15 continuation rule already groups stack traces into an entry, so this feature is only the presentation layer.)
+- FR-4.10 Export filtered results to a downloadable file.
+- FR-4.11 Virtualized rendering for the log line list.
+- FR-4.12 Log rotation detection. The tail detects inode or file-identity change, reopens the file, and resumes the stream. Detection must not rely on file size alone.
+- FR-4.13 Parser auto-detect. When a file opens, the reader samples the first lines, tries the built-in parsers in order, and picks the parser with the highest parse-success ratio. If no parser clears the threshold, the file falls back to plain text. A parser can be forced manually per file from the UI, because auto-detect can be wrong on mixed files.
+- FR-4.14 Lines that fail to parse still render as raw text, never disappearing from view. Inconsistent logs stay readable even unstructured.
+- FR-4.15 Continuation line rule. Lines not starting with a timestamp are continuations of the previous entry, not new entries. This rule groups stack traces, multiline XML payloads, and other multiline payloads into their originating entry. Continuation lines are never lost and never counted as separate entries in level filters.
+- FR-4.16 XML payload parser. XML appears inside the message in two shapes: compact single-line after `request =` or `response =`, and pretty-printed multiline. XML is extracted from the message and stored as structured payload. Office logs do not use pure XML files, so a full-file XML parser is out of scope.
+- FR-4.17 Custom parser as a regex configuration with named capture groups in settings, for formats the built-in parsers do not recognize. The configured parser joins the FR-4.13 auto-detect chain.
+- FR-4.18 Formatted payload view. JSON and XML payloads render neatly when an entry opens or expands. Compact single-line and messy multiline shapes are both reformatted from the parsed structure, with consistent indentation. The formatter does not care whether the incoming payload was already neat, because output is built from the structure, not the original text. The stream stays one line per entry, so live tail stays fast and the view does not explode on large payloads.
 
-### Format log nyata yang jadi target
+### Real log formats targeted
 
-Dua sampel dari server kantor mengkalibrasi parser. Angka diukur dari sampel dengan grep dan wc. Sampel mentah tersimpan di `D:\Code\dbx-remote-workspace-refs\log-sample\` (hostlogic.log, sibs-profiler.log), di luar repo karena berisi log produksi; jangan di-commit.
+Two samples from the office server calibrate the parsers. Figures were measured from the samples with grep and wc. Raw samples live in `D:\Code\dbx-remote-workspace-refs\log-sample\` (hostlogic.log, sibs-profiler.log), outside the repo because they contain production logs; do not commit them.
 
-| File | Baris | Entri | Baris lanjutan | Level |
+| File | Lines | Entries | Continuation lines | Levels |
 | --- | --- | --- | --- | --- |
-| hostlogic.log, 4,3 MB | 35.503 | 7.513 | 27.990, 79 persen | 6.995 ERROR, 486 DEBUG, 32 INFO |
-| sibs-profiler.log, 251 KB | 1.109 | 592 | 517, 47 persen | 565 DEBUG, 27 ERROR |
+| hostlogic.log, 4.3 MB | 35,503 | 7,513 | 27,990, 79 percent | 6,995 ERROR, 486 DEBUG, 32 INFO |
+| sibs-profiler.log, 251 KB | 1,109 | 592 | 517, 47 percent | 565 DEBUG, 27 ERROR |
 
-Dua-duanya memakai pola Log4j yang sama, `yyyy-MM-dd HH:mm:ss,SSS LEVEL logger (location) - message`, dan mayoritas isi filenya justru baris lanjutan berupa stack trace dan payload multiline. JSON muncul sebagai payload nested satu baris di dalam message, contohnya `Request Message={"applicationId":...,"custInfo":{"name":...}}`. XML muncul sebagai payload SOAP, compact satu baris dan pretty-printed multiline.
+Both use the same Log4j pattern, `yyyy-MM-dd HH:mm:ss,SSS LEVEL logger (location) - message`, and most of the file content is actually continuation lines: stack traces and multiline payloads. JSON appears as a one-line nested payload inside the message, for example `Request Message={"applicationId":...,"custInfo":{"name":...}}`. XML appears as SOAP payload, compact single-line and pretty-printed multiline.
 
-## 5. Kebutuhan non-fungsional
+## 5. Non-functional requirements
 
 ### NFR-1 Platform
 
-Plugin berjalan di DBX Desktop dan DBX Web/Docker. Perbedaan platform ditangani lewat abstraction layer, bukan dua UI terpisah.
+The plugin runs on DBX Desktop and DBX Web/Docker. Platform differences are handled through an abstraction layer, not two separate UIs.
 
-Kemampuan per platform:
+Per-platform capability:
 
 | Capability | Desktop | Web/Docker |
 | --- | --- | --- |
 | Remote SFTP | Native sidecar | Native sidecar |
-| Remote browse, upload, download | Ya | Ya |
-| Local browse | Native filesystem, dengan permission | Browser filesystem |
-| Drag local ke remote | Ya | File yang didukung browser |
-| Drag remote ke local | Ya | Browser download |
-| Editor remote | Ya | Ya |
-| Live log streaming | Ya | Ya |
-| Local path arbitrer | Ya, terkontrol permission | Tidak ada akses bebas |
+| Remote browse, upload, download | Yes | Yes |
+| Local browse | Native filesystem, with permission | Browser filesystem |
+| Drag local to remote | Yes | Browser-supported files |
+| Drag remote to local | Yes | Browser download |
+| Remote editor | Yes | Yes |
+| Live log streaming | Yes | Yes |
+| Arbitrary local path | Yes, permission-controlled | No free access |
 
-Frontend berinteraksi dengan filesystem hanya melalui interface `LocalFileSystem` (list, read, write, createDirectory, delete, rename). Implementasinya dua: `DesktopLocalFileSystem` memakai filesystem API sidecar dengan path validation, `BrowserLocalFileSystem` memakai file picker dan File System Access API bila tersedia, dengan fallback picker atau download.
+The frontend touches the filesystem only through the `LocalFileSystem` interface (list, read, write, createDirectory, delete, rename). Two implementations: `DesktopLocalFileSystem` uses the sidecar filesystem API with path validation, `BrowserLocalFileSystem` uses the file picker and the File System Access API when available, with picker or download fallback.
 
-Batasan yang diketahui: mode Web tidak bisa menjamin pengalaman browse filesystem semulus Desktop. Ini batasan platform, bukan masalah UI. Path input local (FR-2.9) bekerja penuh di Desktop. Di mode Web, mengetik path arbitrer hanya bekerja untuk direktori yang diizinkan browser, misalnya lewat File System Access API atau folder yang dipilih lewat picker.
+Known limitation: Web mode cannot guarantee as smooth a filesystem browse experience as Desktop. This is a platform limit, not a UI problem. The local path input (FR-2.9) works fully on Desktop. In Web mode, typing an arbitrary path works only for directories the browser allows, e.g. via the File System Access API or a folder chosen through the picker.
 
-### NFR-2 Performa
+### NFR-2 Performance
 
-- NFR-2.1 File besar tidak boleh dibaca seluruhnya ke memory. Pembacaan log berbasis offset, incremental.
-- NFR-2.2 Transfer file memakai chunked binary transport. Kap protokol sidecar hasil verifikasi audit: frame JSON 8 MiB, frame binary 64 MiB. Transfer besar wajib chunked lewat binary channel. Tulis inline langsung dibatasi 1 MiB per panggilan, baca inline default 256 KiB dengan offset dan flag truncated. Angka kecil ini kebijakan plugin, bukan batas host, dan kebijakan kita dinyatakan di sini.
-- NFR-2.3 Nilai default transfer: chunk 256 KiB, 3 transfer konkuren, maksimum 3 retry, interval progress 250 ms, timeout bisa diatur, buffer terbatas. Event progress pertama dan terakhir selalu dikirim walau throttling aktif.
-- NFR-2.4 Setiap transfer berjalan async dan bisa dibatalkan, dengan task ID, arah, source, destination, total dan transferred bytes, serta status: queued, running, paused, completed, failed, cancelled.
-- NFR-2.5 Upload menulis ke file `.part` lalu atomic rename bila filesystem remote mendukung. Download menulis ke file local temporary lalu rename setelah selesai.
-- NFR-2.6 Filter lanjutan untuk file besar diproses di backend. Filter sederhana boleh di frontend.
-- NFR-2.7 Sidecar membatasi pemakaian resource, termasuk cache log yang bounded.
+- NFR-2.1 Large files must never be read whole into memory. Log reading is offset-based, incremental.
+- NFR-2.2 File transfer uses chunked binary transport. Audit-verified sidecar protocol caps: 8 MiB JSON frame, 64 MiB binary frame. Large transfers must chunk over the binary channel. Inline writes are capped at 1 MiB per call, inline reads default 256 KiB with offset and a truncated flag. These small figures are plugin policy, not host limits, and our policy is stated here.
+- NFR-2.3 Transfer defaults: 256 KiB chunks, 3 concurrent transfers, max 3 retries, 250 ms progress interval, configurable timeout, bounded buffers. The first and last progress events are always delivered even while throttling is active.
+- NFR-2.4 Every transfer runs async and is cancellable, with task ID, direction, source, destination, total and transferred bytes, and status: queued, running, paused, completed, failed, cancelled.
+- NFR-2.5 Uploads write to a `.part` file then atomic rename when the remote filesystem supports it. Downloads write to a local temporary file then rename after completion.
+- NFR-2.6 Advanced filters on large files are processed in the backend. Simple filters may run in the frontend.
+- NFR-2.7 The sidecar limits resource usage, including a bounded log cache.
 
-### NFR-3 Keamanan
+### NFR-3 Security
 
 | Area | Requirement |
 | --- | --- |
-| SSH host key | Verifikasi known_hosts ketat, lihat FR-1.5 |
-| Kredensial | Disimpan di DBX Secret Store, bukan JSON konfigurasi biasa |
-| Private key | Tidak pernah di-log atau terekspos |
-| Remote path | Divalidasi dan dinormalisasi |
-| Symlink | Tidak diikuti rekursif secara default |
-| Upload | File temporary plus atomic replacement |
-| Delete rekursif | Wajib konfirmasi |
-| Editor save | Conflict detection, lihat FR-3.7 |
-| Log | Redaksi kredensial dan token |
-| RPC | Setiap request divalidasi |
-| Sidecar | Resource usage dibatasi |
-| AI/MCP | Persetujuan eksplisit untuk operasi tulis |
+| SSH host key | Strict known_hosts verification, see FR-1.5 |
+| Credentials | Stored in the DBX Secret Store, not plain config JSON |
+| Private key | Never logged or exposed |
+| Remote path | Validated and normalized |
+| Symlink | Not followed recursively by default |
+| Upload | Temporary file plus atomic replacement |
+| Recursive delete | Confirmation required |
+| Editor save | Conflict detection, see FR-3.7 |
+| Logs | Credential and token redaction |
+| RPC | Every request validated |
+| Sidecar | Resource usage limited |
+| AI/MCP | Explicit approval for write operations |
 
-Catatan keamanan dari percakapan: sidecar berjalan dengan privilege user yang menjalankan DBX, jadi sidecar bukan sandbox keamanan untuk filesystem local.
+Security note from the conversation: the sidecar runs with the privileges of the user running DBX, so the sidecar is not a security sandbox for the local filesystem.
 
-### NFR-4 UI dan UX
+### NFR-4 UI and UX
 
-- NFR-4.1 UI konsisten dengan tema DBX, memakai tema native tokens, mendukung mode terang dan gelap.
-- NFR-4.2 UI mendukung dua bahasa, English dan Indonesia. Bahasa default English, bisa diganti di settings.
-- NFR-4.3 Error handling yang jelas di setiap operasi.
-- NFR-4.4 Layout responsif.
-- NFR-4.5 Workspace state dipulihkan saat plugin dibuka lagi: tab aktif, path local dan remote terakhir, preferensi sorting, preferensi editor dan logs.
+- NFR-4.1 The UI is consistent with the DBX theme, uses native theme tokens, supports light and dark modes.
+- NFR-4.2 The UI supports two languages, English and Indonesian. Default language English, switchable in settings.
+- NFR-4.3 Clear error handling on every operation.
+- NFR-4.4 Responsive layout.
+- NFR-4.5 Workspace state restored when the plugin reopens: active tab, last local and remote paths, sorting preferences, editor and logs preferences.
 
-## 6. Arsitektur
+## 6. Architecture
 
-Lapisan dari atas ke bawah:
+Layers top to bottom:
 
-1. Plugin UI Svelte 5: Files dual-pane, Logs explorer, Editor CodeMirror 6.
+1. Svelte 5 plugin UI: dual-pane Files, Logs explorer, CodeMirror 6 Editor.
 2. Platform abstraction: LocalFilesystem, RemoteFilesystem, Transfer, Editor, LogStream.
 3. DBX Plugin Host API, JSON-RPC, binary transport.
 4. Rust native sidecar: SSH manager, SFTP engine, log engine, session manager.
-5. Remote server: SSH, SFTP, filesystem, file log.
+5. Remote server: SSH, SFTP, filesystem, log files.
 
-### Model session
+### Session model
 
-Satu koneksi memiliki satu SSH session yang menampung SFTP session, operasi file, log readers, dan transfer tasks. Setiap session menyimpan connection_id, workbench_id, session_id, connection state, operasi aktif, dan last activity. Untuk multi-workbench, session dipakai dengan reference counting agar menutup satu tab tidak memutus session yang masih dipakai tab lain.
+One connection owns one SSH session holding the SFTP session, file operations, log readers, and transfer tasks. Each session stores connection_id, workbench_id, session_id, connection state, active operations, and last activity. For multi-workbench, sessions are shared with reference counting so closing one tab does not kill a session still used by another tab.
 
-### Kontrak RPC
+### RPC contract
 
-Metode JSON-RPC: ssh/connect, ssh/disconnect, ssh/status, sftp/list, sftp/stat, sftp/mkdir, sftp/rename, sftp/delete, sftp/read, sftp/write, transfer/start, transfer/cancel, transfer/status, logs/open, logs/read, logs/tail/start, logs/tail/stop, logs/search.
+JSON-RPC methods: ssh/connect, ssh/disconnect, ssh/status, sftp/list, sftp/stat, sftp/mkdir, sftp/rename, sftp/delete, sftp/read, sftp/write, transfer/start, transfer/cancel, transfer/status, logs/open, logs/read, logs/tail/start, logs/tail/stop, logs/search.
 
-Transfer memakai binary channel, bukan Base64 di JSON-RPC. Nama channel: `sftp/upload/<taskId>`, `sftp/download/<taskId>`, dan `logs/tail/<streamId>`. Setiap frame binary diawali offset 8 byte big-endian. Upload push dari UI ke sidecar, download pull per chunk dengan payload binary dari sidecar. Ordering per channel dijamin FIFO oleh SDK. RPC finish transfer tidak menahan koneksi sampai selesai, karena bridge deadline mematikan RPC panjang. Pola yang benar dari referensi: finish langsung balik, completion lewat event plus watchdog polling status. Payload log tail mengalir lewat binary channel, event JSON hanya untuk kontrol seperti rotasi dan EOF, supaya entri berpayload besar tidak mendekati cap frame JSON 8 MiB. Log reader memakai request offset dengan respons berisi data, nextOffset, fileSize, dan truncated.
+Transfers use binary channels, not Base64 in JSON-RPC. Channel names: `sftp/upload/<taskId>`, `sftp/download/<taskId>`, and `logs/tail/<streamId>`. Every binary frame starts with an 8-byte big-endian offset. Upload pushes from UI to sidecar, download pulls per chunk with binary payload from the sidecar. Per-channel ordering is guaranteed FIFO by the SDK. The transfer finish RPC must not hold the connection until completion, because the bridge deadline kills long RPCs. The correct pattern from the reference: finish returns immediately, completion arrives via events plus a status polling watchdog. Log tail payload flows over the binary channel; JSON events are control-only, such as rotation and EOF, so large-payload entries do not approach the 8 MiB JSON frame cap. The log reader uses offset requests with responses carrying data, nextOffset, fileSize, and truncated.
 
-Integrasi DBX: manifest.json untuk identity, permissions, entrypoints, dan workbench contribution. `window.dbxPlugin` untuk komunikasi UI ke host, `invoke()` untuk RPC ke sidecar, `sendBinary()` dan `onBinary()` untuk binary transfer, `host.storage` untuk preferensi UI, `DBX_PLUGIN_DATA_DIR` untuk data backend. SDK sidecar `dbx-plugin-sdk` tidak ada di crates.io, jadi di-vendor dari referensi dan di-pin lewat `[patch.crates-io]`. Crate tersebut berlisensi Apache-2.0 tanpa file LICENSE di repo asalnya, jadi teks lisensinya kita yang sertakan.
+DBX integration: manifest.json for identity, permissions, entrypoints, and workbench contribution. `window.dbxPlugin` for UI-to-host communication, `invoke()` for RPC to the sidecar, `sendBinary()` and `onBinary()` for binary transfer, `host.storage` for UI preferences, `DBX_PLUGIN_DATA_DIR` for backend data. The sidecar SDK `dbx-plugin-sdk` is not on crates.io, so it is vendored from the reference and pinned via `[patch.crates-io]`. That crate is Apache-2.0 licensed without a LICENSE file in its origin repo, so we include the license text ourselves.
 
-### Struktur backend Rust
+### Rust backend structure
 
-Modul: rpc (handlers, requests, events), ssh (manager, connection, authentication, known_hosts, proxy), sftp (client, browser, operations, transfer, metadata), logs (reader, tail, parser, filter, query), sessions (manager, lifecycle), security (credentials, path_validation, redaction).
+Modules: rpc (handlers, requests, events), ssh (manager, connection, authentication, known_hosts, proxy), sftp (client, browser, operations, transfer, metadata), logs (reader, tail, parser, filter, query), sessions (manager, lifecycle), security (credentials, path_validation, redaction).
 
-### Struktur frontend Svelte
+### Svelte frontend structure
 
-Folder: components (connection, file-browser, editor, log-viewer, transfer-queue), features (files, editor, logs), services (rpc, connection, filesystem, transfer, events), adapters (local desktop dan browser, remote sftp), stores (connections, workspace, editor, transfers), lib (types, utils).
+Folders: components (connection, file-browser, editor, log-viewer, transfer-queue), features (files, editor, logs), services (rpc, connection, filesystem, transfer, events), adapters (local desktop and browser, remote sftp), stores (connections, workspace, editor, transfers), lib (types, utils).
 
-### Penyimpanan data
+### Data storage
 
-| Data | Penyimpanan |
+| Data | Storage |
 | --- | --- |
-| Konfigurasi koneksi | DBX connection config |
-| Password dan passphrase | DBX Secret Store |
+| Connection configuration | DBX connection config |
+| Passwords and passphrases | DBX Secret Store |
 | Known hosts | Persistent backend data |
 | Workspace preferences | DBX Host Storage |
 | Recent files | DBX Host Storage |
-| Transfer aktif | Runtime memory |
-| Cache log | Backend cache, bounded |
-| Buffer editor belum disimpan | UI memory atau recovery storage |
+| Active transfers | Runtime memory |
+| Log cache | Backend cache, bounded |
+| Unsaved editor buffers | UI memory or recovery storage |
 
-Log content remote tidak disimpan permanen secara default.
+Remote log content is not persisted by default.
 
-## 7. Reuse dari repositori referensi
+## 7. Reuse from the reference repositories
 
-| Sumber | Lisensi | Yang diambil |
+| Source | License | What is taken |
 | --- | --- | --- |
-| jinpy666/dbx-plugin-ssh | MIT | SSH connection, authentication, operasi SFTP, transfer engine |
+| jinpy666/dbx-plugin-ssh | MIT | SSH connection, authentication, SFTP operations, transfer engine |
 | yxlongery/dbx-logviewer | Apache-2.0 | Log reader, filtering, pagination, live tail, chunked download |
 
-Syarat reuse per komponen, hasil audit: kode MIT dari jinpy666/dbx-plugin-ssh membawa teks MIT dengan Copyright (c) 2026 jinpy.he ke tempat kode itu hidup. Crate `dbx-plugin-sdk` yang di-vendor berlisensi Apache-2.0 dan tidak punya file LICENSE di repo asal, jadi teks Apache-2.0 lengkap kita sertakan saat vendor. Setiap modul yang diekstrak dari dbx-logviewer tetap Apache-2.0, teks lisensinya dipertahankan dan perubahan dinyatakan di file yang dimodifikasi. Tidak ada file NOTICE di kedua repo. Tidak ada copyright header per file di kedua repo, jadi penanda asal pada file hasil copy adalah tambahan kita. Jangan menyalin direktori vendor pihak ketiga mana pun. Matriks reuse final per komponen ada di AUDIT.md.
+Reuse terms per component, audit results: MIT code from jinpy666/dbx-plugin-ssh carries the MIT text with Copyright (c) 2026 jinpy.he wherever that code lives. The vendored `dbx-plugin-sdk` crate is Apache-2.0 and has no LICENSE file in its origin repo, so we include the full Apache-2.0 text when vendoring. Every module extracted from dbx-logviewer stays Apache-2.0, its license text preserved and changes stated in the modified files. Neither repo has a NOTICE file. Neither repo has per-file copyright headers, so provenance markers on copied files are our addition. Never copy any third-party vendor directory. The final per-component reuse matrix is in AUDIT.md.
 
-## 8. Lingkup MVP
+## 8. MVP scope
 
-Masuk rilis pertama: SSH password dan private key, known hosts, dual-pane browser, drag-and-drop, transfer queue, remote editor, basic log search, regex filter, live tail, JSON parsing, parser XML payload, auto-detect parser, pengelompokan baris lanjutan, custom parser regex.
+In the first release: SSH password and private key, known hosts, dual-pane browser, drag-and-drop, transfer queue, remote editor, basic log search, regex filter, live tail, JSON parsing, XML payload parser, parser auto-detect, continuation line grouping, custom regex parser.
 
-Ditunda ke pasca-MVP: stack trace grouping, multi-server comparison, visualisasi log atau chart, SFTP sync/diff, integrasi MCP.
+Deferred to post-MVP: stack trace grouping, multi-server comparison, log visualization or charts, SFTP sync/diff, MCP integration.
 
-## 9. Milestone
+## 9. Milestones
 
-| Milestone | Isi | Deliverable |
+| Milestone | Contents | Deliverable |
 | --- | --- | --- |
-| M1 Foundation | Vendor SDK sidecar dan host-bridge helpers, setup plugin Svelte dan Rust, manifest dan workbench registration, integrasi RPC, SSH connection manager, authentication dan known_hosts, UI koneksi dasar | Bisa connect ke SSH server |
-| M2 SFTP File Manager | Abstraction filesystem local dan remote, dual-pane browser, drag-and-drop, upload dan download queue, progress dan cancellation, operasi file | Pengalaman FileZilla yang berfungsi |
-| M3 Remote Editor | CodeMirror 6, multiple tabs, syntax highlighting, save dan reload, conflict detection, encoding | Edit file konfigurasi dan source remote |
-| M4 Log Viewer | Incremental reader, live tail, search dan regex, filter lanjutan, JSON parser, stack trace grouping, virtualized rendering | Log explorer MVP siap produksi |
-| M5 Cross-platform dan hardening | Integrasi Desktop dan Web/Docker, review permission, test performa, security testing, packaging | Plugin DBX yang bisa diinstall |
+| M1 Foundation | Vendor the sidecar SDK and host-bridge helpers, set up the Svelte and Rust plugin, manifest and workbench registration, RPC integration, SSH connection manager, authentication and known_hosts, basic connection UI | Able to connect to an SSH server |
+| M2 SFTP File Manager | Local and remote filesystem abstraction, dual-pane browser, drag-and-drop, upload and download queue, progress and cancellation, file operations | A working FileZilla experience |
+| M3 Remote Editor | CodeMirror 6, multiple tabs, syntax highlighting, save and reload, conflict detection, encoding | Edit remote config files and source |
+| M4 Log Viewer | Incremental reader, live tail, search and regex, advanced filters, JSON parser, stack trace grouping, virtualized rendering | Production-ready log explorer MVP |
+| M5 Cross-platform and hardening | Desktop and Web/Docker integration, permission review, performance tests, security testing, packaging | Installable DBX plugin |
 
-Estimasi dari percakapan: sekitar 7 sprint, satu developer full-time, tanpa perubahan besar pada DBX host API. Ini estimasi perencanaan, bukan komitmen.
+Estimate from the conversation: about 7 sprints, one full-time developer, no major changes to the DBX host API. This is a planning estimate, not a commitment.
 
-Technical spike sudah dijalankan. Kedua repositori di-clone, diaudit dua explorer paralel, disintesis satu explainer, hasilnya AUDIT.md berisi matriks reuse final dan integration plan. Spike membuktikan backend SFTP dan log viewer bisa digabung asalkan satu engine SSH saja dan modul logviewer diambil dari file yang bebas russh.
+The technical spike has run. Both repositories were cloned, audited by two parallel explorers, synthesized into one explainer; the result is AUDIT.md with the final reuse matrix and integration plan. The spike proved the SFTP backend and the log viewer can combine as long as there is one SSH engine and the logviewer modules are taken from russh-free files.
 
-## 10. Kriteria penerimaan
+## 10. Acceptance criteria
 
-Skenario minimum dari percakapan, diuji di Desktop dan Web/Docker dengan Docker test environment berisi OpenSSH server:
+Minimum scenarios from the conversation, tested on Desktop and Web/Docker with a Docker test environment containing an OpenSSH server:
 
-1. Connect dengan password.
-2. Connect dengan private key.
-3. Reject host key yang tidak dikenal atau berubah.
-4. Browse direktori remote.
-5. Upload file dengan drag-and-drop.
-6. Download file.
-7. Transfer file besar.
-8. Cancel transfer.
-9. Rename dan delete.
-10. Edit dan save file remote.
-11. Deteksi conflict file remote.
-12. Baca log besar.
+1. Connect with a password.
+2. Connect with a private key.
+3. Reject an unknown or changed host key.
+4. Browse remote directories.
+5. Upload files with drag-and-drop.
+6. Download files.
+7. Large file transfer.
+8. Cancel a transfer.
+9. Rename and delete.
+10. Edit and save a remote file.
+11. Remote file conflict detection.
+12. Read large logs.
 13. Live tail.
-14. Filter regex.
-15. Parsing log JSON.
-16. Tangani log rotation.
-17. Ganti tema terang dan gelap.
+14. Regex filter.
+15. JSON log parsing.
+16. Handle log rotation.
+17. Switch light and dark themes.
 18. Restore workspace state.
-19. Berjalan di Desktop.
-20. Berjalan di Web/Docker.
-21. Ganti bahasa UI antara English dan Indonesia.
-22. Ganti font editor di settings, lalu pilihan tersimpan setelah restart.
-23. Auto-detect memilih parser pola Log4j untuk hostlogic.log dan sibs-profiler.log, dan baris lanjutan terhitung ke entri sebelumnya.
-24. Baris yang gagal parse tetap tampil sebagai teks mentah.
-25. Custom parser regex dari settings memetakan timestamp, level, dan message pada log dengan format sendiri.
-26. XML dan JSON payload di message terbuka sebagai blok terformat dengan indentasi konsisten, untuk bentuk satu baris maupun multiline berantakan.
+19. Run on Desktop.
+20. Run on Web/Docker.
+21. Switch the UI language between English and Indonesian.
+22. Change the editor font in settings, then the choice persists after restart.
+23. Auto-detect picks the Log4j pattern parser for hostlogic.log and sibs-profiler.log, and continuation lines count into the previous entry.
+24. Lines that fail to parse still render as raw text.
+25. A custom regex parser from settings maps timestamp, level, and message on a log with its own format.
+26. XML and JSON payloads inside the message open as formatted blocks with consistent indentation, for both single-line and messy multiline shapes.
 
-Lapisan test: unit test Rust (parser, auto-detect, filter, path validation), integration test Rust (SSH/SFTP), test RPC (request/response, cancellation), unit test frontend (file browser, filter, editor state), E2E (upload, download, edit, log tail), test platform, test security (host key, symlink, path traversal).
+Test layers: Rust unit tests (parser, auto-detect, filter, path validation), Rust integration tests (SSH/SFTP), RPC tests (request/response, cancellation), frontend unit tests (file browser, filter, editor state), E2E (upload, download, edit, log tail), platform tests, security tests (host key, symlink, path traversal).
 
-## 11. Item terbuka
+## 11. Open items
 
-- Konfigurasi permission local browse Desktop: path mana yang boleh diakses dan bagaimana user memberi izin. Percakapan menyebut "permission-controlled" tanpa detail. Path input local di FR-2.9 memperbesar kebutuhan ini, terutama di mode Web.
-- Konfirmasi Sidecar Protocol v1 sebagian terjawab oleh audit: SDK vendored di repo SSH plus `docs/PROTOCOL.zh-CN.md` adalah implementasi kerja protokol v1, framed transport, dan secret-bound connection fields. Sisa aksinya diff SDK vendored terhadap salinan DBX CLI terbaru, bukan mencari dokumentasi dari nol.
+- Desktop local browse permission configuration: which paths may be accessed and how the user grants permission. The conversation says "permission-controlled" without detail. The FR-2.9 local path input enlarges this need, especially in Web mode.
+- Sidecar Protocol v1 confirmation is partially answered by the audit: the SDK vendored in the SSH repo plus `docs/PROTOCOL.zh-CN.md` is a working implementation of protocol v1, framed transport, and secret-bound connection fields. The remaining action is diffing the vendored SDK against the latest DBX CLI copy, not searching for documentation from scratch.

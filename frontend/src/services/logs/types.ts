@@ -1,6 +1,6 @@
 /**
  * Wire types of the logs/* RPC surface, mirroring the landed dispatch in
- * backend/src/main.rs and docs/E2E_M4.md "Wire yang di-drive": search answers
+ * backend/src/main.rs and docs/E2E_M4.md "Wire under test": search answers
  * as a {total, page, pageSize, truncated, entries, parser} envelope, tail
  * payload rides binary frames (8-byte BE offset + UTF-8 line + newline) with
  * control events on logs/tail/event.

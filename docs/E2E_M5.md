@@ -1,46 +1,46 @@
-# E2E M5, rencana eksekusi
+# E2E M5, execution plan
 
-Tujuan: menutup acceptance 17–22 (tema, restore workspace, Desktop, Web/Docker, bahasa, font) plus security testing dan packaging, sesuai deliverable M5: "Plugin DBX yang bisa diinstall".
+Goal: close acceptance 17–22 (theme, workspace restore, Desktop, Web/Docker, language, font) plus security testing and packaging, per the M5 deliverable: "Installable DBX plugin".
 
-Dokumen ini mandiri. Membaca `docs/REQUIREMENTS.md` section 5 (NFR), 10, `docs/PLAN_M5.md` (keputusan), `docs/E2E_M1.md` (prosedur container), dan file ini cukup.
+This document is self-contained. Reading `docs/REQUIREMENTS.md` sections 5 (NFR) and 10, `docs/PLAN_M5.md` (decisions), `docs/E2E_M1.md` (container procedure), and this file is enough.
 
-## Dua jalur
+## Two tracks
 
-1. **Otomatis (sidecar + shell, tanpa user)** — S28, S29, S33. Berjalan di mesin ini.
-2. **Runbook in-host (butuh user + DBX terpasang)** — S30, S31, S32. User menjalankan langkahnya; saya mencatat bukti/temuan per langkah.
+1. **Automated (sidecar + shell, no user)** — S28, S29, S33. Runs on this machine.
+2. **In-host runbook (needs the user + DBX installed)** — S30, S31, S32. The user runs the steps; I record evidence/findings per step.
 
-## Lingkungan
+## Environment
 
-- Container SSH test: prosedur `docs/E2E_M1.md` (loopback 2222, kredensial temp).
-- Untuk S31 (Web/Docker): butuh environment DBX Web/Docker yang disiapkan user — Docker tidak tersedia di mesin ini (podman ada, tapi image DBX host sendiri yang menentukan). Dicatat sebagai prasyarat user, bukan bagian otomatis.
-- Fixture: file acak 100 MB untuk perf; log sampel untuk smoke UI.
+- SSH test container: `docs/E2E_M1.md` procedure (loopback 2222, temp credentials).
+- For S31 (Web/Docker): needs a DBX Web/Docker environment prepared by the user — Docker is not available on this machine (podman exists, but the DBX host image itself decides). Recorded as a user prerequisite, not part of the automated track.
+- Fixtures: a random 100 MB file for perf; sample logs for the UI smoke.
 
-## Skenario otomatis
+## Automated scenarios
 
-| ID | Cakupan | Setup | Aksi | Expected |
+| ID | Scope | Setup | Action | Expected |
 | --- | --- | --- | --- | --- |
-| S28 | Security suite (NFR-3) | container hidup, kredensial uji | satu driver run menjalankan: (a) host key berubah → tolak tanpa prompt; (b) `sftp/list|delete|rename` pada symlink dir/file → symlink tidak diikuti; (c) traversal `..` dan backslash di `sftp/*` dan `logs/*` → ditolak/dinormalisasi; (d) snapshot stderr/log sidecar di-grep terhadap password/passphrase/key → nol kebocoran; (e) frame JSON >8 MiB → ditolak bersih (bukan crash); (f) password salah → state `failed` (regresi M1) | seluruh sub-cek hijau dengan bukti log; hasil suite dicatat `e2e/evidence/m5-security.log` |
-| S29 | Packaging | tree bersih, UI build hijau | `dbx-plugin package .` → verifikasi struktur `.dbxp` (ui/, bin/, manifest.json, checksums.json) + recompute sha256 cocok + registry check 3-sumber (dispatch ↔ mock ↔ invoke literals) + audit origin/license script | `.dbxp` valid; semua script hijau; ukuran artifact tercatat |
-| S33 | Perf (NFR-2) | fixture 100 MB; hostlogic.log | transfer 100 MB dua arah via driver; open log 4.3 MB sampai halaman pertama | selesai tanpa error; angka waktu + memori sidecar (proses OS) dicatat di `e2e/evidence/perf-m5.log` tanpa gate arbitrer |
+| S28 | Security suite (NFR-3) | container up, test credentials | one driver run executes: (a) changed host key → reject without a prompt; (b) `sftp/list|delete|rename` on a symlink dir/file → symlink not followed; (c) `..` and backslash traversal on `sftp/*` and `logs/*` → rejected/normalized; (d) sidecar stderr/log snapshot grepped for password/passphrase/key → zero leaks; (e) JSON frame >8 MiB → rejected cleanly (no crash); (f) wrong password → `failed` state (M1 regression) | all sub-checks green with log evidence; suite result recorded to `e2e/evidence/m5-security.log` |
+| S29 | Packaging | clean tree, UI build green | `dbx-plugin package .` → verify `.dbxp` structure (ui/, bin/, manifest.json, checksums.json) + recomputed sha256 match + 3-source registry check (dispatch ↔ mock ↔ invoke literals) + origin/license audit script | valid `.dbxp`; all scripts green; artifact size recorded |
+| S33 | Perf (NFR-2) | 100 MB fixture; hostlogic.log | transfer 100 MB both ways via the driver; open a 4.3 MB log up to the first page | completes without error; time figures + sidecar memory (OS process) recorded in `e2e/evidence/perf-m5.log` without arbitrary gates |
 
-## Runbook in-host (user-driven)
+## In-host runbook (user-driven)
 
-| ID | Acceptance | Langkah user | Expected |
+| ID | Acceptance | User steps | Expected |
 | --- | --- | --- | --- |
-| S30 | 19 Desktop | install `.dbxp` di DBX Desktop (double-click / installer DBX) → buka plugin → connect ke container test (password dan key) → browse `/tmp/e2e-m5` → upload drag-and-drop dari Explorer → download via toolbar → edit+save file kecil | plugin terdaftar dan workbench tampil; seluruh alur berjalan; setiap langkah dicatat (screenshot/teks) — acceptance 4,5,6,10 terverifikasi di host asli |
-| S31 | 20 Web/Docker | environment DBX Web/Docker user; buka plugin dari browser → connect → browse → download (bridge fallback) → upload (picker, file yang didukung browser) | alur inti jalan di Web; batasan platform terdokumentasi terjadi seperti dirancang (local browse terbatas picker, download via fileTransfer/Blob); kegagalan di luar batasan terdokumentasi = temuan |
-| S32 | 17/18/21/22 UI | ganti tema terang↔gelap; ubah bahasa EN↔ID; ganti font editor di settings; restart DBX | tema ikut token host; bahasa berubah penuh dua arah; pilihan font tersimpan setelah restart; workspace state (tab aktif, path terakhir, sorting) dipulihkan (FR/NFR-4.5) |
+| S30 | 19 Desktop | install the `.dbxp` in DBX Desktop (double-click / DBX installer) → open the plugin → connect to the test container (password and key) → browse `/tmp/e2e-m5` → drag-and-drop upload from Explorer → download via the toolbar → edit+save a small file | plugin registered and workbench shown; whole flow works; every step recorded (screenshot/text) — acceptance 4,5,6,10 verified on the real host |
+| S31 | 20 Web/Docker | user's DBX Web/Docker environment; open the plugin from the browser → connect → browse → download (bridge fallback) → upload (picker, browser-supported files) | core flow works on Web; documented platform limits occur as designed (local browse limited to the picker, download via fileTransfer/Blob); failures beyond the documented limits = findings |
+| S32 | 17/18/21/22 UI | switch light↔dark theme; switch language EN↔ID; change the editor font in settings; restart DBX | theme follows host tokens; language switches fully both ways; font choice persists after restart; workspace state (active tab, last path, sorting) restored (FR/NFR-4.5) |
 
-Setiap langkah runbook: satu hasil tercatat (jalan / gagal + bukti), bukan klaim lulus.
+Every runbook step: one recorded result (pass / fail + evidence), not a pass claim.
 
-## Kriteria selesai M5 (milestone)
+## M5 done criteria (milestone)
 
-- S28, S29, S33 hijau dengan bukti di `e2e/evidence/`.
-- Runbook S30–S32 selesai dijalankan user; setiap langkah punya catatan hasil; temuan didokumentasikan (bukan dipaksakan hijau).
-- Acceptance 1–22 kini tertutup penuh: 1–3 (M1), 4–9 (M2), 10–11 (M3), 12–16 + 23–26 (M4), 17–22 (M5 runbook) — ditambah verifikasi in-host atas 4–6/10 dari S29.
-- `cargo test` + `typecheck` + build hijau; CI workflow hijau; `.dbxp` siap install; docs konsisten.
-- Cleanup: container, temp dir, fixture besar dihapus.
+- S28, S29, S33 green with evidence in `e2e/evidence/`.
+- Runbook S30–S32 fully executed by the user; every step has a recorded result; findings documented (not forced green).
+- Acceptance 1–22 now fully closed: 1–3 (M1), 4–9 (M2), 10–11 (M3), 12–16 + 23–26 (M4), 17–22 (M5 runbook) — plus in-host verification of 4–6/10 from S29.
+- `cargo test` + `typecheck` + build green; CI workflow green; `.dbxp` ready to install; docs consistent.
+- Cleanup: container, temp dir, large fixtures deleted.
 
-## Konvensi sesi
+## Session conventions
 
-Kerja di `D:\Code\dbx-remote-workspace`; referensi `dbx-remote-workspace-refs`; poteto-mode; worker `pi / zai/glm-5.3-flash`.
+Work in `D:\Code\dbx-remote-workspace`; references in `dbx-remote-workspace-refs`; poteto-mode; worker `pi / zai/glm-5.3-flash`.

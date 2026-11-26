@@ -1,65 +1,65 @@
-# PLAN M5, rencana pengerjaan
+# PLAN M5, work plan
 
-Rencana pengerjaan M5 Cross-platform dan hardening. Deliverable `docs/REQUIREMENTS.md` section 9: "Plugin DBX yang bisa diinstall"; acceptance 17–22 plus security testing dan packaging. Rencana pengetesan: `docs/E2E_M5.md`. Konteks audit: `docs/AUDIT.md`.
+Work plan for M5 Cross-platform and hardening. Deliverable `docs/REQUIREMENTS.md` section 9: "Installable DBX plugin"; acceptance 17–22 plus security testing and packaging. Test plan: `docs/E2E_M5.md`. Audit context: `docs/AUDIT.md`.
 
-Dokumen ini mandiri. Anchor diverifikasi explorer 2026-11-26 terhadap A = `dbx-plugin-ssh`, B = `dbx-logviewer` (di `dbx-remote-workspace-refs\repos\`); nomor baris mengacu ke repo masing-masing.
+This document is self-contained. Anchors were explorer-verified on 2026-11-26 against A = `dbx-plugin-ssh`, B = `dbx-logviewer` (in `dbx-remote-workspace-refs\repos\`); line numbers refer to each repo respectively.
 
-## Fakta kunci dari audit anchor
+## Key facts from the audit anchor
 
-1. **Packaging resmi**: CLI `@dbx-app/plugin-cli@0.1.3`, perintah **`dbx-plugin package .`** (A `ci.yml:388–414`) menghasilkan `dist/*.dbxp` + `*.artifact.json`. Format `.dbxp` = zip berisi `ui/`, `bin/<target>/<binary>`, `manifest.json`, `checksums.json` (`{"algorithm":"sha256","files":{...}}` — pola `B/scripts/make-test-pkg.sh:32–44`).
-2. **Gate CI referensi yang jadi template**: 4-way method-registry check (backend dispatch table ↔ mock host methods ↔ frontend `invoke("...")` literals ↔ docs, yang terakhir report-only — `scripts/mock_host_registry_check.mjs`), container smoke job dengan image di-pin sha (`ci.yml:250–252`) + env `DBX_PLUGIN_SIDECAR`/`DBX_SMOKE_PASSWORD`, static-link check + run smoke `debian:11`/`alpine:3` untuk binary Linux (L416–448), completeness check 5 target (L469).
-3. **Deteksi Desktop vs Web/Docker = feature detection, bukan versi**: RPC sidecar `local/capabilities` → `{canSaveLocal, downloadsDir}` (A `useSftpDownload.ts:82–92`); bridge `fileTransfer` optional-chained; `saveFile` Host API 1.1+ fallback; `capabilities` object (env.d.ts L75+). Tidak ada parsing versi.
-4. **Simpan file tanpa `local` sink**: bridge `fileTransfer` `beginSave({name}) → write(handleId, offset, slice 256 KiB) → finish` (B `app.js:386–393`; A mengonsumsi `{nextOffset}` dari `write` dan punya `cancel`); fallback web = Blob URL (B L394–398) dan `saveFile` dengan cap 512 MiB + warning di atasnya (A `useSftpDownload.ts:47, 386–407`).
-5. `dbx-plugin.toml` kedua referensi identik strukturnya: `schema_version=1`, `[backend] language/directory/binary`, `[package] include ["assets","ui"]`.
-6. Pattern manifest yang relevan untuk review permission: binding `name/host/port/username/password/secret`, `visible_when` single + `all_of`/`any_of`, `required_when`, `picker {kind:"file", content_field}` (A manifest L48–348; B L34–116).
+1. **Official packaging**: CLI `@dbx-app/plugin-cli@0.1.3`, command **`dbx-plugin package .`** (A `ci.yml:388–414`) produces `dist/*.dbxp` + `*.artifact.json`. The `.dbxp` format = a zip containing `ui/`, `bin/<target>/<binary>`, `manifest.json`, `checksums.json` (`{"algorithm":"sha256","files":{...}}` — pattern `B/scripts/make-test-pkg.sh:32–44`).
+2. **Reference CI gates used as template**: 4-way method-registry check (backend dispatch table ↔ mock host methods ↔ frontend `invoke("...")` literals ↔ docs, the last report-only — `scripts/mock_host_registry_check.mjs`), container smoke job with a sha-pinned image (`ci.yml:250–252`) + env `DBX_PLUGIN_SIDECAR`/`DBX_SMOKE_PASSWORD`, static-link check + run smoke `debian:11`/`alpine:3` for Linux binaries (L416–448), 5-target completeness check (L469).
+3. **Desktop vs Web/Docker detection = feature detection, not versions**: sidecar RPC `local/capabilities` → `{canSaveLocal, downloadsDir}` (A `useSftpDownload.ts:82–92`); `fileTransfer` bridge optional-chained; `saveFile` Host API 1.1+ fallback; `capabilities` object (env.d.ts L75+). No version parsing.
+4. **Saving files without a `local` sink**: `fileTransfer` bridge `beginSave({name}) → write(handleId, offset, 256 KiB slice) → finish` (B `app.js:386–393`; A consumes `{nextOffset}` from `write` and has `cancel`); web fallback = Blob URL (B L394–398) and `saveFile` with a 512 MiB cap + a warning above it (A `useSftpDownload.ts:47, 386–407`).
+5. `dbx-plugin.toml` in both references is structurally identical: `schema_version=1`, `[backend] language/directory/binary`, `[package] include ["assets","ui"]`.
+6. Manifest patterns relevant to the permission review: bindings `name/host/port/username/password/secret`, `visible_when` single + `all_of`/`any_of`, `required_when`, `picker {kind:"file", content_field}` (A manifest L48–348; B L34–116).
 
-## Keputusan kontrak yang dipin
+## Borrowed contract decisions
 
-1. **Abstraksi LocalFileSystem** (NFR-1): interface `list|read|write|createDirectory|delete|rename`; implementasi `DesktopLocalFileSystem` (via RPC sidecar baru `local/capabilities` + operasi fs di bawah plugin data dir + path yang diizinkan user) dan `BrowserLocalFileSystem` (picker + File System Access API bila ada, fallback picker/download). Batasan mode Web terdokumentasi sebagai batasan platform (path input FR-2.9 penuh hanya di Desktop) — bukan bug UI.
-2. **Download/save tanpa local sink**: ladder yang sama dengan referensi — sidecar staging (desktop) → `fileTransfer` bridge → `saveFile` (1.1+) → Blob; warning + cap 512 MiB di path memory. Diport dari anchor 4.
-3. **CI minimal kita**: tiga job (validate `cargo fmt/clippy/test` dari `backend/`; frontend `typecheck`+`build`; ssh-smoke container) — matrix 5 target dan release dibiarkan menyusul saat rilis pertama; smoke script kita = driver `e2e/driver.mjs` (bukan port python), dengan image di-pin digest dan env terpisah dari kode.
-4. **Registry check diadaptasi 3 sumber** (kita belum punya docs protokol terpisah): backend dispatch ↔ `ui/src/mocks/mockDbxHost.ts` ↔ literal `invoke("...")` di `ui/src/**`; docs jadi report-only bila nanti ada.
-5. **Security testing** (NFR-3) otomatis di level sidecar + satu pass review manual: host key changed (sudah S3b M1), symlink tidak diikuti, path traversal, redaksi kredensial di log/status, kap frame (8/64 MiB) ditolak bersih, auth gagal → state failed. Review permission manifest: daftar permissions minimal (`host.events, host.binary, host.storage, host.workbench` — tanpa `host.filesystem` kecuali U1 benar-benar memakainya).
-6. **Origin/license audit otomatis**: script kecil memeriksa setiap file hasil copy membawa header asal + lisensi (MIT/Apache-2.0 sesuai sumber) dan `THIRD_PARTY_NOTICES` lengkap (SDK Apache-2.0, A MIT, B Apache-2.0, tanpa NOTICE — AUDIT correction 6f).
+1. **LocalFileSystem abstraction** (NFR-1): interface `list|read|write|createDirectory|delete|rename`; implementations `DesktopLocalFileSystem` (via the new sidecar RPC `local/capabilities` + fs operations under the plugin data dir + user-allowed paths) and `BrowserLocalFileSystem` (picker + File System Access API when available, picker/download fallback). Web-mode limits documented as platform limits (FR-2.9 full path input only on Desktop) — not a UI bug.
+2. **Download/save without a local sink**: the same ladder as the reference — sidecar staging (desktop) → `fileTransfer` bridge → `saveFile` (1.1+) → Blob; warning + 512 MiB cap on the memory path. Ported from anchor 4.
+3. **Our minimal CI**: three jobs (validate `cargo fmt/clippy/test` from `backend/`; frontend `typecheck`+`build`; ssh-smoke container) — the 5-target matrix and release deferred to the first release; our smoke script = the `e2e/driver.mjs` driver (not a python port), with a digest-pinned image and env separate from code.
+4. **Registry check adapted to 3 sources** (we have no separate protocol docs yet): backend dispatch ↔ `ui/src/mocks/mockDbxHost.ts` ↔ `invoke("...")` literals in `ui/src/**`; docs become report-only if added later.
+5. **Security testing** (NFR-3) automated at the sidecar level + one manual review pass: changed host key (already S3b M1), symlink not followed, path traversal, credential redaction in logs/status, frame caps (8/64 MiB) rejected cleanly, auth failure → failed state. Manifest permission review: minimal permission list (`host.events, host.binary, host.storage, host.workbench` — no `host.filesystem` unless U1 truly uses it).
+6. **Automated origin/license audit**: a small script checks every copied file carries its provenance header + license (MIT/Apache-2.0 per source) and that `THIRD_PARTY_NOTICES` is complete (SDK Apache-2.0, A MIT, B Apache-2.0, no NOTICE — AUDIT correction 6f).
 
-## Unit kerja (poteto: satu unit = satu commit hijau)
+## Units of work (poteto: one unit = one green commit)
 
 ### U1 — LocalFileSystem abstraction
-Interface + dua implementasi (keputusan 1); RPC sidecar `local/capabilities` (+ operasi fs scoped ke direktori berizin; gate ala `local_downloads::can_save_local` A `file_watch.rs:287–296`). Hijau: unit test interface + integration Desktop (capabilities benar), dan mode web via mock (canSaveLocal=false).
+Interface + two implementations (decision 1); sidecar RPC `local/capabilities` (+ fs operations scoped to allowed directories; gate in the style of `local_downloads::can_save_local` A `file_watch.rs:287–296`). Green: interface unit tests + Desktop integration (correct capabilities), and web mode via a mock (canSaveLocal=false).
 
 ### U2 — Download/save fallback ladder
-Port ladder keputusan 2 ke `ui/src/services/` (sink selection + caps + cancel path; `write` mengonsumsi `{nextOffset}` ala A, bukan versi B yang abaikan).
-Hijau: unit test sink decision + smoke ketiga jalur via mock host.
+Port the decision-2 ladder to `ui/src/services/` (sink selection + caps + cancel path; `write` consumes `{nextOffset}` like A, not B's version that ignores it).
+Green: sink decision unit tests + smoke of all three lanes via the mock host.
 
-### U3 — Security suite (otomatis)
-Rust tests + skenario driver untuk daftar keputusan 5; traversal (`..`, backslash, encoded) dijalankan lewat `sftp/*` dan `logs/*`; symlink: list/delete/rename pada symlink dir/file; redaksi: snapshot log sidecar di-grep terhadap kredensial; caps: frame >8 MiB JSON ditolak bersih.
-Hijau: suite hijau penuh, bukti di `e2e/evidence/`.
+### U3 — Security suite (automated)
+Rust tests + driver scenarios for the decision-5 list; traversal (`..`, backslash, encoded) run through `sftp/*` and `logs/*`; symlink: list/delete/rename on a symlink dir/file; redaction: sidecar log snapshot grepped for credentials; caps: >8 MiB JSON frame rejected cleanly.
+Green: full suite green, evidence in `e2e/evidence/`.
 
 ### U4 — Permission & license audit
-Review manifest (keputusan 5) + script audit origin/license (keputusan 6) masuk repo (`scripts/`).
-Hijau: script jalan bersih di tree; laporan singkat dicatat.
+Manifest review (decision 5) + the origin/license audit script (decision 6) land in the repo (`scripts/`).
+Green: script runs clean on the tree; a short report recorded.
 
 ### U5 — CI workflow
-`.github/workflows/ci.yml` tiga job (keputusan 3) + registry check script (keputusan 4). Smoke job memakai container openssh + `node e2e/driver.mjs s1..s4` sebagai smoke minimal (image di-pin).
-Hijau: workflow hijau di CI (atau dijalankan lokal setara bila CI belum tersedia).
+`.github/workflows/ci.yml` three jobs (decision 3) + the registry check script (decision 4). The smoke job uses an openssh container + `node e2e/driver.mjs s1..s4` as the minimal smoke (image pinned).
+Green: workflow green on CI (or run locally equivalently if CI is not yet available).
 
 ### U6 — Packaging
-`dbx-plugin.toml` verifikasi; build UI (satu file) + `dbx-plugin package .` target windows-x64 pertama; verifikasi `checksums.json` + struktur `.dbxp` (script kecil); catat ukuran artifact.
-Hijau: `.dbxp` dihasilkan dan terverifikasi strukturnya.
+Verify `dbx-plugin.toml`; build the UI (single file) + `dbx-plugin package .` targeting windows-x64 first; verify `checksums.json` + `.dbxp` structure (small script); record the artifact size.
+Green: `.dbxp` produced and structure-verified.
 
 ### U7 — Perf pass
-Transfer 100 MB (timur recorded), open log 4.3 MB (waktu sampai halaman pertama), memory sidecar saat transfer + tail (Task Manager / `podman stats` tidak berlaku — pakai proses OS); angka dicatat tanpa gate arbitrer; regressi jelas ditindaklanjuti.
-Hijau: angka tercatat di `e2e/evidence/perf-m5.log`.
+100 MB transfer (both directions), open a 4.3 MB log (time to first page), sidecar memory during transfer + tail (Task Manager / `podman stats` does not apply — use the OS process); figures recorded without arbitrary gates; clear regressions followed up.
+Green: figures recorded in `e2e/evidence/perf-m5.log`.
 
-### U8 — Runbook in-host (butuh user)
-Eksekusi `docs/E2E_M5.md` S29–S32: install `.dbxp` di DBX Desktop, alur connect/browse/upload/download drag-and-drop, mode Web/Docker, dan pass UI acceptance 17/18/21/22 (tema, restore workspace, bahasa, font). User menjalankan, saya mencatat bukti/temuan.
+### U8 — In-host runbook (needs the user)
+Execute `docs/E2E_M5.md` S29–S32: install the `.dbxp` in DBX Desktop, the connect/browse/upload/download drag-and-drop flow, Web/Docker mode, and the UI acceptance pass 17/18/21/22 (theme, workspace restore, language, font). The user runs it; I record evidence/findings.
 
-## Risiko & mitigasi
+## Risks & mitigations
 
-1. **DBX host adalah pihak luar** — runbook M5 butuh instalasi DBX Desktop dan environment Web/Docker (Docker tidak tersedia di mesin ini; Web/Docker env harus disiapkan user). Semua yang bisa diotomasi diselesaikan dulu di S28–S29.
-2. **`.dbxp` tooling versi** — pin versi CLI (referensi pin 0.1.3); bila format berubah, anchor checksums.json memungkinkan verifikasi manual.
-3. **Static-link Windows** tidak relevan seperti musl Linux; yang dicatat: binary Windows tidak boleh butuh runtime di luar yang di-install DBX (uji di mesin bersih via runbook).
+1. **The DBX host is an external party** — the M5 runbook needs DBX Desktop installed and a Web/Docker environment (Docker unavailable on this machine; the Web/Docker env must be prepared by the user). Everything automatable is finished first in S28–S29.
+2. **`.dbxp` tooling version** — pin the CLI version (the reference pins 0.1.3); if the format changes, the checksums.json anchor allows manual verification.
+3. **Windows static-link** is not as relevant as musl Linux; what is recorded: the Windows binary must not need runtimes beyond what DBX installs (test on a clean machine via the runbook).
 
-## Definisi selesai M5
+## M5 definition of done
 
-Suite keamanan hijau + packaging `.dbxp` terverifikasi + CI hijau + runbook in-house selesai dijalankan user dengan catatan + perf tercatat + docs konsisten; acceptance 17–22 tertutup di runbook.
+Security suite green + verified `.dbxp` packaging + CI green + the in-host runbook fully executed by the user with recorded results + perf recorded + docs consistent; acceptance 17–22 closed in the runbook.

@@ -1,10 +1,10 @@
 # AUDIT, technical spike DBX Remote Workspace
 
-Tanggal: 2026-11-25. Metode: dua repositori referensi di-clone shallow, diaudit dua explorer paralel (GLM-5.3 thinking high), disintesis satu explainer (GLM-5.3 thinking high), lalu direview dan disetujui di thread utama. Temuan mentah: `docs/audit/findings-dbx-plugin-ssh.md` dan `docs/audit/findings-dbx-logviewer.md`. Requirement: `docs/REQUIREMENTS.md` v1.4.
+Date: 2026-11-25. Method: the two reference repositories were shallow-cloned, audited by two parallel explorers (GLM-5.3 thinking high), synthesized into one explainer (GLM-5.3 thinking high), then reviewed and approved in the main thread. Raw findings: `docs/audit/findings-dbx-plugin-ssh.md` and `docs/audit/findings-dbx-logviewer.md`. Requirements: `docs/REQUIREMENTS.md` v1.4.
 
-Lokasi clone referensi: `D:\Code\dbx-remote-workspace-refs\repos\dbx-plugin-ssh` dan `D:\Code\dbx-remote-workspace-refs\repos\dbx-logviewer` (dipindah dari scratch C: pada 2026-11-26). Semua path `repos/...` di dokumen ini merujuk ke folder itu.
+Reference clone locations: `D:\Code\dbx-remote-workspace-refs\repos\dbx-plugin-ssh` and `D:\Code\dbx-remote-workspace-refs\repos\dbx-logviewer` (moved from C: scratch on 2026-11-26). All `repos/...` paths in this document refer to that folder.
 
-Ringkasan bahasa Indonesia: kedua repo menyelesaikan dua sisi kebutuhan kita di skala sangat berbeda. dbx-plugin-ssh (MIT, ~95 ribu baris Rust plus ~75 ribu baris TS/Vue) menyumbang SDK sidecar yang bisa di-vendor, engine SSH/SFTP yang ter-hardening, dan protokol transfer binary yang teruji. dbx-logviewer (Apache-2.0, ~3,4 ribu baris) menyumbang path guard, line filter, dan tail engine yang diekstrak dengan refactor. Dua frontend ditulis ulang untuk Svelte 5. Tiga koreksi besar pada rencana kita: klaim 4 MiB di requirement salah, SDK tidak ada di crates.io sehingga wajib vendor, dan payload log harus pindah ke binary channel.
+Summary: the two repos solve two halves of our need at very different scales. dbx-plugin-ssh (MIT, ~95k lines of Rust plus ~75k lines of TS/Vue) contributes a vendorable sidecar SDK, a hardened SSH/SFTP engine, and a battle-tested binary transfer protocol. dbx-logviewer (Apache-2.0, ~3.4k lines) contributes path guards, line filters, and a tail engine extracted via refactoring. Both frontends are rewritten for Svelte 5. Three major corrections to our plan: the 4 MiB claim in the requirements is wrong, the SDK is not on crates.io so it must be vendored, and log payload must move to a binary channel.
 
 ## Overview
 

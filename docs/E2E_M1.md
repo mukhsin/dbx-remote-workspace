@@ -1,72 +1,72 @@
-# E2E M1, rencana eksekusi
+# E2E M1, execution plan
 
-Tujuan: menutup skenario acceptance 1 sampai 3 `docs/REQUIREMENTS.md` section 10, plus jalur negatif, di level sidecar. Deliverable M1 yang diuji: "bisa connect ke SSH server dengan verifikasi host-key ketat".
+Goal: close acceptance scenarios 1 through 3 of `docs/REQUIREMENTS.md` section 10, plus negative paths, at the sidecar level. M1 deliverable under test: "able to connect to an SSH server with strict host-key verification".
 
-Dokumen ini mandiri. Membaca `docs/REQUIREMENTS.md` section 6 dan 10, `docs/AUDIT.md`, dan file ini cukup untuk eksekusi. Konteks keputusan ada di masing-masing dokumen, tidak di percakapan mana pun.
+This document is self-contained. Reading `docs/REQUIREMENTS.md` sections 6 and 10, `docs/AUDIT.md`, and this file is enough for execution. Decision context lives in those documents, not in any conversation.
 
-## Lingkungan yang sudah terverifikasi
+## Verified environment
 
-- Windows, rustc/cargo 1.97.1, node 26, pnpm, bun tersedia.
-- Docker TIDAK tersedia.
-- Podman 6.1.4 tersedia dan podman machine (WSL2) statusnya Running.
-- WSL Ubuntu-26.04 ada (cadangan kalau podman bermasalah).
-- Repo plugin: `D:\Code\dbx-remote-workspace` (project T3 terdaftar, dua script: backend tests, UI build).
-- Repo referensi: `D:\Code\dbx-remote-workspace-refs\repos\`.
-- M1 sudah hijau: `cargo test` 66 passed, UI build satu file. E2E ini tidak mengubah kode backend; kalau ternyata perlu ubah kode, itu temuan, laporkan, jangan ubah diam-diam tanpa alasan yang dicatat.
+- Windows, rustc/cargo 1.97.1, node 26, pnpm, bun available.
+- Docker is NOT available.
+- Podman 6.1.4 available and the podman machine (WSL2) is Running.
+- WSL Ubuntu-26.04 exists (fallback if podman misbehaves).
+- Plugin repo: `D:\Code\dbx-remote-workspace` (registered T3 project, two scripts: backend tests, UI build).
+- Reference repos: `D:\Code\dbx-remote-workspace-refs\repos\`.
+- M1 already green: `cargo test` 66 passed, single-file UI build. This E2E does not change backend code; if a code change turns out to be needed, that is a finding — report it, don't change silently without a recorded reason.
 
-## Yang tidak masuk lingkup
+## Out of scope
 
-- Test di dalam DBX host (install `.dbxp`, klik connect): skenario 19-20, di M5, butuh user.
-- Validasi ke server produksi kantor: opsional, bukan bagian ini. Kredensial hanya lewat kartu secret, tidak pernah lewat chat.
+- Tests inside the DBX host (install `.dbxp`, click connect): scenarios 19-20, in M5, need a user.
+- Validation against the office production server: optional, not part of this. Credentials only through a secret card, never through chat.
 
-## Langkah 1, SSH server test di container
+## Step 1, SSH test server in a container
 
-Jalankan satu container OpenSSH di `127.0.0.1:2222`:
+Run one OpenSSH container at `127.0.0.1:2222`:
 
-1. Generate kredensial throwaway di temp dir: satu password acak, satu keypair `ssh-keygen` (ed25519, tanpa passphrase).
-2. Image: `docker.io/linuxserver/openssh-server` (env `USER_NAME`, `PASSWORD_ACCESS`, `PUBLIC_KEY_FILE`, `DOCKER_MODS` tidak perlu) atau Dockerfile kecil sendiri berbasis alpine plus openssh. Yang penting: password auth aktif, public key test terpasang di `authorized_keys`, dan ada cara me-regenerate host key server untuk skenario S3b.
-3. Port mapping `127.0.0.1:2222 -> 2222`. Container hanya ekspos di loopback.
-4. Verifikasi dulu servernya hidup sebelum menyentuh sidecar: `ssh -p 2222 user@127.0.0.1` dengan key dan dengan password dari mesin Windows, plus `ssh-keyscan -p 2222 127.0.0.1` untuk memastikan host key terbaca. Kalau ssh client Windows tidak ada, verifikasi lewat container terpisah atau `podman run --rm alpine ssh ...`.
+1. Generate throwaway credentials in a temp dir: one random password, one `ssh-keygen` keypair (ed25519, no passphrase).
+2. Image: `docker.io/linuxserver/openssh-server` (env `USER_NAME`, `PASSWORD_ACCESS`, `PUBLIC_KEY_FILE`; `DOCKER_MODS` not needed) or a small own Dockerfile based on alpine plus openssh. What matters: password auth enabled, the test public key installed in `authorized_keys`, and a way to regenerate the server host key for scenario S3b.
+3. Port mapping `127.0.0.1:2222 -> 2222`. The container is exposed on loopback only.
+4. Verify the server is alive before touching the sidecar: `ssh -p 2222 user@127.0.0.1` with the key and with the password from the Windows machine, plus `ssh-keyscan -p 2222 127.0.0.1` to confirm the host key reads. If the Windows ssh client is missing, verify through a separate container or `podman run --rm alpine ssh ...`.
 
-Kredensial test disimpan di temp dir di luar repo, tidak pernah masuk git, tidak pernah ke-log.
+Test credentials live in a temp dir outside the repo, never enter git, never get logged.
 
-## Langkah 2, protocol driver
+## Step 2, protocol driver
 
-Satu script (Node atau Python, pilih yang paling sedikit dependency) yang spawn `backend/target/debug/dbx-plugin-dbx-remote-workspace.exe` dan bicara sidecar protocol v1 lewat stdio framed. Sumber kebenaran kontrak wire: `third_party/dbx-plugin-sdk/src/lib.rs` (frame format, `plugin/initialize`, `HostClient` request) dan referensi `D:\Code\dbx-remote-workspace-refs\repos\dbx-plugin-ssh\docs\PROTOCOL.zh-CN.md`.
+One script (Node or Python, pick the one with the fewest dependencies) that spawns `backend/target/debug/dbx-plugin-dbx-remote-workspace.exe` and speaks sidecar protocol v1 over stdio framed. Source of truth for the wire contract: `third_party/dbx-plugin-sdk/src/lib.rs` (frame format, `plugin/initialize`, `HostClient` request) and the reference `D:\Code\dbx-remote-workspace-refs\repos\dbx-plugin-ssh\docs\PROTOCOL.zh-CN.md`.
 
-Ringkasan wire yang sudah terverifikasi audit:
+Audit-verified wire summary:
 
-- Frame: `1 byte kind (0=JSON, 1=BINARY) + u32 big-endian length`, lalu payload JSON-RPC.
-- Handshake: `plugin/initialize` dari host, plugin membalas identity.
-- Request plugin ke host (misal prompt host key `host/requestUserInput`): JSON-RPC request dengan id di arah yang sama, driver wajib menjawab dengan response untuk id yang sama. Driver menampung prompt, mencetak fingerprint yang ditawarkan server, dan bisa diatur menerima atau menolak lewat flag.
-- Method yang di-drive: `connection/test`, `connection/connect` (payload lifecycle, profile + `connection_secrets`), `ssh/connect {connectionId}`, `ssh/status {connectionId}`, `ssh/disconnect {connectionId}`, `connection/disconnect`. Bentuk payload persis seperti di-dispatch `backend/src/main.rs` dan diparse `backend/src/model.rs::from_lifecycle_params`.
+- Frame: `1 byte kind (0=JSON, 1=BINARY) + u32 big-endian length`, then the JSON-RPC payload.
+- Handshake: `plugin/initialize` from the host, the plugin replies with its identity.
+- Plugin→host request (e.g. the host-key prompt `host/requestUserInput`): JSON-RPC request with an id in the same direction; the driver must answer with the response for the same id. The driver captures the prompt, prints the fingerprint offered by the server, and can be set to accept or reject via a flag.
+- Methods driven: `connection/test`, `connection/connect` (lifecycle payload, profile + `connection_secrets`), `ssh/connect {connectionId}`, `ssh/status {connectionId}`, `ssh/disconnect {connectionId}`, `connection/disconnect`. Payload shapes exactly as dispatched in `backend/src/main.rs` and parsed by `backend/src/model.rs::from_lifecycle_params`.
 
-Driver menyimpan `DBX_PLUGIN_DATA_DIR` sementara per skenario supaya state known_hosts bisa direset antar skenario. Driver adalah lever jangka panjang: M2 dan M4 akan memakainya lagi, jadi tulis sebagai `e2e/driver.mjs` (atau setara) di repo, bukan skrip buangan.
+The driver sets `DBX_PLUGIN_DATA_DIR` temporarily per scenario so known_hosts state can be reset between scenarios. The driver is a long-lived lever: M2 and M4 will reuse it, so write it as `e2e/driver.mjs` (or equivalent) in the repo, not a throwaway script.
 
-## Langkah 3, lima skenario
+## Step 3, five scenarios
 
-Setiap skenario: satu perintah, satu expected outcome, bukti output dicatat.
+Every scenario: one command, one expected outcome, output evidence recorded.
 
-| ID | Setup | Aksi | Expected |
+| ID | Setup | Action | Expected |
 | --- | --- | --- | --- |
-| S1 | Container hidup, `DBX_PLUGIN_DATA_DIR` fresh, auth password | connection/test, lalu connection/connect + ssh/connect | test sukses; status `connected` |
-| S2 | Data dir fresh, auth private key (keypair langkah 1) | sama dengan S1 | status `connected` |
-| S3a | Data dir fresh (known_hosts kosong) | ssh/connect dengan prompt di-auto-accept | prompt fingerprint muncul sekali, lalu `connected`; ssh/connect kedua TANPA prompt baru (TOFU learned) |
-| S3b | Host key server di-regenerate, data dir dipakai ulang dari S3a | ssh/connect | ditolak karena key berubah, TANPA prompt |
-| S4 | Auth password, password salah | ssh/connect | status `failed` dengan pesan auth, bukan crash |
+| S1 | Container up, fresh `DBX_PLUGIN_DATA_DIR`, password auth | connection/test, then connection/connect + ssh/connect | test succeeds; status `connected` |
+| S2 | Fresh data dir, private key auth (keypair from step 1) | same as S1 | status `connected` |
+| S3a | Fresh data dir (empty known_hosts) | ssh/connect with the prompt auto-accepted | prompt fingerprint appears once, then `connected`; second ssh/connect WITHOUT a new prompt (TOFU learned) |
+| S3b | Server host key regenerated, data dir reused from S3a | ssh/connect | rejected because the key changed, WITHOUT a prompt |
+| S4 | Password auth, wrong password | ssh/connect | status `failed` with an auth message, no crash |
 
-Expected penuh per skenario ada di `docs/REQUIREMENTS.md` section 10 baris 1-3 dan FR-1.5.
+Full expectations per scenario are in `docs/REQUIREMENTS.md` section 10 rows 1-3 and FR-1.5.
 
-## Kriteria selesai
+## Done criteria
 
-- Lima skenario hijau dengan bukti output per skenario (potongan log driver, bukan klaim).
-- `cargo test` tetap 66 passed, tidak ada perubahan kode backend yang tidak terjelaskan.
-- Driver masuk repo (`e2e/`), beserta cara pakainya di `e2e/README.md` satu paragraf.
-- Container dan temp dir dibersihkan setelah selesai.
-- Skenario yang gagal dilaporkan apa adanya dengan alasan terverifikasi, bukan dipaksakan hijau.
+- Five scenarios green with per-scenario output evidence (driver log excerpts, not claims).
+- `cargo test` still 66 passed, no unexplained backend code changes.
+- The driver lands in the repo (`e2e/`), with one-paragraph usage in `e2e/README.md`.
+- Container and temp dir cleaned up afterwards.
+- Failing scenarios reported as-is with verified reasons, not forced green.
 
-## Konvensi sesi
+## Session conventions
 
-- Kerja di `D:\Code\dbx-remote-workspace` (project T3). Referensi di `D:\Code\dbx-remote-workspace-refs\`.
-- Kalau spawn worker, pakai `pi / zai/glm-5.3-flash` (sudah tercatat di `~/.agents/pstack-models.md`).
-- Prinsip kerja: poteto-mode. Verifikasi dengan bukti di permukaan nyata, commit per unit yang hijau.
+- Work in `D:\Code\dbx-remote-workspace` (T3 project). References in `D:\Code\dbx-remote-workspace-refs\`.
+- If spawning workers, use `pi / zai/glm-5.3-flash` (recorded in `~/.agents/pstack-models.md`).
+- Working principle: poteto-mode. Verify with evidence on the real surface, commit per green unit.

@@ -598,7 +598,7 @@ class SidecarDriver {
   }
 
   // -------------------------------------------------------------------------
-  // M2 transfer lanes (docs/E2E_M2.md langkah 1)
+  // M2 transfer lanes (docs/E2E_M2.md step 1)
   // -------------------------------------------------------------------------
 
   /**
@@ -1343,7 +1343,7 @@ const scenarios = {
       "ssh/status must report connected",
       log.dump(status),
     );
-    return "test sukses; status connected";
+    return "test success; status connected";
   },
 
   /** S2: private-key auth end to end. */
@@ -1364,7 +1364,7 @@ const scenarios = {
       "ssh/status must report connected",
       log.dump(status),
     );
-    return "test sukses; status connected (private key)";
+    return "test success; status connected (private key)";
   },
 
   /** S3a: unknown host key prompts exactly once, then TOFU learns it. */
@@ -1390,7 +1390,7 @@ const scenarios = {
     );
     const knownHosts = path.join(options.dataDir, "known_hosts");
     assert(existsSync(knownHosts), "known_hosts must exist after acceptance", knownHosts);
-    return "prompt fingerprint muncul sekali, lalu connected; koneksi kedua tanpa prompt (TOFU)";
+    return "prompt fingerprint shown once, then connected; second connect without a prompt (TOFU)";
   },
 
   /** S3b: regenerated server key against the S3a data dir must be rejected, no prompt. */
@@ -1429,7 +1429,7 @@ const scenarios = {
       "the failed row must carry its reason",
       log.dump(row),
     );
-    return `ditolak tanpa prompt: ${row.error}`;
+    return `rejected without a prompt: ${row.error}`;
   },
 
   /** S4: wrong password must fail with an auth message, not a crash. */
@@ -1456,11 +1456,11 @@ const scenarios = {
     // The sidecar must still be alive and answering.
     const ping = await driver.request("ping", { probe: "alive" });
     assert(ping?.echo?.probe === "alive", "sidecar must survive a failed auth", log.dump(ping));
-    return `failed dengan pesan auth: ${row.error}`;
+    return `failed with an auth message: ${row.error}`;
   },
 
   // -------------------------------------------------------------------------
-  // M2 scenarios (docs/E2E_M2.md langkah 2). Work dir /tmp/e2e-m2/<id>,
+  // M2 scenarios (docs/E2E_M2.md step 2). Work dir /tmp/e2e-m2/<id>,
   // password lane, cleanup via sftp/delete at the end.
   // -------------------------------------------------------------------------
 
@@ -1535,7 +1535,7 @@ const scenarios = {
     assert(stat.modifiedAt !== undefined && stat.modifiedAt !== null, "stat must carry modifiedAt", log.dump(stat));
 
     await cleanupRemote(driver, connectionId, dir, log);
-    return `browse ok: / = ${root.entries.length} entri terurut, workdir=[${names.join(", ")}], stat size=${stat.size}`;
+    return `browse ok: / = ${root.entries.length} sorted entries, workdir=[${names.join(", ")}], stat size=${stat.size}`;
   },
 
   /** S6: 1 MiB round-trip — ack per chunk, first/last progress, stat, sha256, no .part. */
@@ -1707,7 +1707,7 @@ const scenarios = {
 
     await cleanupRemote(driver, connectionId, dir, log);
     await removeLocal(fixturePath, log);
-    return `cancel ok: status=cancelled (${cancelLatencyMs}ms), .part bersih, sidecar hidup`;
+    return `cancel ok: status=cancelled (${cancelLatencyMs}ms), .part cleaned, sidecar alive`;
   },
 
   /** S9: rename/delete reflect in listings; negatives are clean RPC errors. */
@@ -1764,7 +1764,7 @@ const scenarios = {
     assert(ping?.echo?.probe === "alive", "sidecar must survive negative ops", log.dump(ping));
 
     await cleanupRemote(driver, connectionId, dir, log);
-    return `rename/delete ok: listing=[${names.join(", ")}], negatif error bersih (${deleteMissing.code}/${renameMissing.code}), ping hidup`;
+    return `rename/delete ok: listing=[${names.join(", ")}], clean negative errors (${deleteMissing.code}/${renameMissing.code}), ping alive`;
   },
 
   /** S10: 2 MiB inline `sftp/write` must be rejected toward the streaming API. */
@@ -1794,7 +1794,7 @@ const scenarios = {
     assert(ping?.echo?.probe === "alive", "sidecar must survive a rejected inline write", log.dump(ping));
 
     await removeLocal(fixturePath, log);
-    return `inline write ditolak (${bytes.length}B > cap 1 MiB): "${rejected.message}", sidecar hidup`;
+    return `inline write rejected (${bytes.length}B > cap 1 MiB): "${rejected.message}", sidecar alive`;
   },
 
   /**
@@ -1888,7 +1888,7 @@ const scenarios = {
     log.log(`   evidence: byte name removed (${gone.code}: ${gone.message})`);
 
     await cleanupRemote(driver, connectionId, dir, log);
-    return `latin-1 byte lane ok: nama=${escapedName} lossy=true tanpa U+FFFD; stat/read/rename/delete meng-target bentuk escaped`;
+    return `latin-1 byte lane ok: name=${escapedName} lossy=true without U+FFFD; stat/read/rename/delete target the escaped form`;
   },
 
   // -------------------------------------------------------------------------
@@ -1952,7 +1952,7 @@ const scenarios = {
     assert(status?.sessions?.[0]?.state === "connected", "ssh/status must report connected", log.dump(status));
 
     await cleanupRemote(driver, connectionId, dir, log);
-    return `inline edit+save ok: 64 KiB, draft balik byte-identik, sha256=${draftHash.slice(0, 16)}..., status connected`;
+    return `inline edit+save ok: 64 KiB, draft back byte-identical, sha256=${draftHash.slice(0, 16)}..., status connected`;
   },
 
   /**
@@ -2017,7 +2017,7 @@ const scenarios = {
 
     await cleanupRemote(driver, connectionId, dir, log);
     await removeLocal(fixturePath, log);
-    return `chunked save ok: 2 MiB modified draft ke path yang sama, sha256=${draftHash.slice(0, 16)}..., tanpa .part`;
+    return `chunked save ok: 2 MiB modified draft to the same path, sha256=${draftHash.slice(0, 16)}..., no .part`;
   },
 
   /**
@@ -2141,7 +2141,7 @@ const scenarios = {
     log.log(`   evidence: dd byte swap at ${swapAt} (0x${openC.bytes[swapAt].toString(16)} -> 0x5a), size ${currentC2.size}B equal, verdict=${verdictC2}`);
 
     await cleanupRemote(driver, connectionId, dir, log);
-    return `conflict ok: content-changed + refusal (sha256 tetap), overwrite eksplisit menulis; 512 KiB touch=content-changed; 64 KiB touch=same, dd=content-changed`;
+    return `conflict ok: content-changed + refusal (sha256 unchanged), explicit overwrite writes; 512 KiB touch=content-changed; 64 KiB touch=same, dd=content-changed`;
   },
 
   /**
@@ -2213,7 +2213,7 @@ const scenarios = {
     assert(crlfCount(bytePairs(`${dir}/crlf-converted.txt`)) === 3, "the converted file must hold exactly three CRLF pairs");
     const convertedHash = remoteSha256(options.container, `${dir}/crlf-converted.txt`);
     assert(convertedHash === sha256(converted), "the container must hold the converted bytes", `${convertedHash} vs ${sha256(converted)}`);
-    log.log(`   evidence: crlf-converted.txt (LF->CRLF penuh) landed, sha256=${convertedHash}`);
+    log.log(`   evidence: crlf-converted.txt (full LF->CRLF) landed, sha256=${convertedHash}`);
 
     await cleanupRemote(driver, connectionId, dir, log);
     return "encoding ok: utf-16le+bom / latin-1 / utf-8-crlf round-trip byte-identik (BOM & CRLF bertahan), konversi LF->CRLF eksplisit presisi";
@@ -2342,7 +2342,7 @@ const scenarios = {
     podmanExec(options.container, ["rm", "-rf", `${dir}/rootdir`]);
     log.log("   cleanup: root-owned rootdir removed via the container lane");
     await cleanupRemote(driver, connectionId, dir, log);
-    return `negatif ok: readonly=${readOnly.code}, missing=${missing.code}, cap=${cap.code}; ping hidup setelah tiap negatif`;
+    return `negatives ok: readonly=${readOnly.code}, missing=${missing.code}, cap=${cap.code}; ping alive after each negative`;
   },
 
   // -----------------------------------------------------------------------
@@ -2409,7 +2409,7 @@ const scenarios = {
       assert(open?.parser === "log4j", "auto-detect must pick Log4j", log.dump(open));
       assert(open.entries === baseline.count, "driver entries must equal the awk baseline", `${open.entries} vs ${baseline.count}`);
       assert(open.continuationLines === facts.lines - baseline.count, "continuations must be total-lines minus entries", `${open.continuationLines} vs ${facts.lines - baseline.count}`);
-      assert(open.entries === pin.wantEntries && open.continuationLines === pin.wantConts, "counts must match the doc pin (fakta 3)", `${open.entries}/${open.continuationLines}`);
+      assert(open.entries === pin.wantEntries && open.continuationLines === pin.wantConts, "counts must match the doc pin (fact 3)", `${open.entries}/${open.continuationLines}`);
       assert(open.entries + open.continuationLines === facts.lines, "no line lost or duplicated: entries+continuations = total lines", `${open.entries + open.continuationLines} vs ${facts.lines}`);
       log.log(`   evidence: ${pin.name} parser=${open.parser} entries=${open.entries} continuationLines=${open.continuationLines} (awk baseline ${baseline.count}, wc -l ${facts.lines})`);
 
@@ -2425,7 +2425,7 @@ const scenarios = {
       assert(multi.raw.split("\n").length - 1 <= open.continuationLines, "continuation lines ride inside raw", multi.raw.split("\n").length);
       log.log(`   evidence: entry no=${multi.no} rides ${multi.raw.split("\n").length} raw lines (timestamp-less lines join their entry)`);
     }
-    return `auto-detect ok: Log4j di kedua sampel, entri 7513/592, lanjutan 27990/517 = baseline awk`;
+    return `auto-detect ok: Log4j on both samples, entries 7513/592, continuation lines 27990/517 = awk baseline`;
   },
 
   /** S20: filters — every result count equals an independent awk baseline over
@@ -2471,7 +2471,7 @@ const scenarios = {
     );
     assert(/level/i.test(errRejected.message), "'ERR' must be rejected as an unknown level, never substring-matched", errRejected.message);
     log.log(`   evidence: level 'ERR' rejected ${errRejected.code}: ${errRejected.message}`);
-    return `filter ok: ${verdicts.join(", ")}; semua = baseline awk independen`;
+    return `filter ok: ${verdicts.join(", ")}; all = independent awk baseline`;
   },
 
   /** S21: JSON — json-lines entries extract structured fields and flatten
@@ -2587,7 +2587,7 @@ const scenarios = {
     log.log(`   evidence: compact+pretty payloads converge (${compactEntry.payload.split("\n").length} lines, canonical), indentation consistent from structure`);
 
     await cleanupRemote(driver, connectionId, dir, log);
-    return `XML ok: compact + pretty terekstrak, formatter menghasilkan indentasi konsisten dari struktur`;
+    return `XML ok: compact + pretty extracted, formatter produces consistent indentation from the structure`;
   },
 
   /** S23: custom named-group parser — ts/level/message map from the named
@@ -2638,7 +2638,7 @@ const scenarios = {
     log.log(`   evidence: auto-detect with customPattern -> custom on svc.log; -> log4j (${sampleWithCustom.entries}) on hostlogic.log`);
 
     await cleanupRemote(driver, connectionId, dir, log);
-    return `custom parser ok: named groups terpetakan (baseline generator), ikut rantai auto-detect tanpa menggeser Log4j`;
+    return `custom parser ok: named groups mapped (baseline generator), joins the auto-detect chain without displacing Log4j`;
   },
 
   /** S24: live tail — append three batches via the container lane; binary
@@ -2701,7 +2701,7 @@ const scenarios = {
 
     podmanExec(options.container, ["sh", "-c", `rm -rf ${dir}`]);
     log.log(`   cleanup: podman exec rm -rf ${dir}`);
-    return `live tail ok: ${received.length} frame urut persis baseline append, offsets kontinu, stop menghentikan tanpa duplikat/kehilangan`;
+    return `live tail ok: ${received.length} frames exactly matching the baseline append, continuous offsets, stop terminates without duplicates/loss`;
   },
 
   /** S25: rotation — (a) same-size truncate with different content (the
@@ -2770,7 +2770,7 @@ const scenarios = {
     assert(stop?.success === true, "tail/stop must confirm", log.dump(stop));
     podmanExec(options.container, ["sh", "-c", `rm -rf ${dir}`]);
     log.log(`   cleanup: podman exec rm -rf ${dir}`);
-    return `rotasi ok: same-size truncate + mv rotate terdeteksi, stream lanjut dari offset 0, urutan ${linesSeen.length} baris lengkap tanpa duplikat`;
+    return `rotation ok: same-size truncate + mv rotate detected, stream resumes from offset 0, complete sequence of ${linesSeen.length} lines without duplicates`;
   },
 
   /** S26: export — level=ERROR chunks continued via the echoed cursor until
@@ -2870,8 +2870,8 @@ const scenarios = {
       const ping = await driver.request("ping", { probe: "alive" });
       assert(ping?.echo?.probe === "alive", "sidecar must survive every negative", log.dump(ping));
     }
-    log.log(`   evidence: ping hidup setelah ${negatives.length} negatif`);
-    return `negatif ok: ${negatives.join(",")}; error bersih tiap kasus, ping hidup`;
+    log.log(`   evidence: ping alive after ${negatives.length} negatives`);
+    return `negatives ok: ${negatives.join(",")}; clean error per case, ping alive`;
   },
 
   // -------------------------------------------------------------------------
@@ -2958,7 +2958,7 @@ const scenarios = {
         const removed = await driver.request("local/delete", { path: saved });
         assert(removed?.success === true, `cleanup delete of ${saved} must succeed`, log.dump(removed));
       }
-      log.log("   evidence: save probes dihapus lagi dari Downloads");
+      log.log("   evidence: save probes removed again from Downloads");
       return `capabilities+home ok; pane round trip di ${base}; saveFile unik + rename + delete rekursif ok`;
     } finally {
       await rm(base, { recursive: true, force: true }).catch(() => {});
@@ -3344,7 +3344,7 @@ const scenarios = {
     await cleanupRemote(driver, connectionId, work, log);
     containerProbe(container, `rm -f ${victim}`);
     for (const line of verdicts) log.log(`S28 ${line}`);
-    return `enam sub-cek keamanan hijau: host-key change, symlink, traversal, redaction, frame caps, auth failed`;
+    return `six security sub-checks green: host-key change, symlink, traversal, redaction, frame caps, auth failed`;
   },
 };
 
