@@ -23,6 +23,12 @@ export interface ConnectionProfile {
 export interface DbxPluginApi {
   ready: Promise<unknown>;
   invoke<T = unknown>(method: string, params?: unknown): Promise<T>;
+  /** Binary channel send (transfer frames); requires the host.binary capability. */
+  sendBinary?(channel: string, data: Uint8Array | ArrayBuffer | string): Promise<void>;
+  /** Backend JSON events, e.g. sftp/transfer/progress. Returns an unsubscribe. */
+  onEvent?(listener: (event: { method: string; params: Record<string, unknown> }) => void): () => void;
+  /** Backend binary events, e.g. sftp/download/<taskId>. Returns an unsubscribe. */
+  onBinary?(listener: (event: { channel: string; data?: Uint8Array; dataBase64?: string }) => void): () => void;
 }
 
 export interface PingResult {
