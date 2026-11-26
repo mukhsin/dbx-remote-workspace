@@ -1,0 +1,27 @@
+[s24] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s24] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (114ms)
+[s24]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s24] -> 2 connection/connect {"connection":{"id":"e2e-s24","name":"e2e s24","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s24] <- 2 connection/connect ok {"success":true} (2ms)
+[s24] -> 3 ssh/connect {"connectionId":"e2e-s24"}
+[s24] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s24","createdAt":1795698112,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s24","port":2222,"state":"connected","username":"e2e"} (179ms)
+[s24]    setup: podman exec created empty /tmp/e2e-m4/s24/app.log
+[s24] -> 4 logs/tail/start {"connectionId":"e2e-s24","file":"/tmp/e2e-m4/s24/app.log","lastN":10}
+[s24] <- 4 logs/tail/start ok {"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382"} (9ms)
+[s24]    evidence: streamId=e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382 channel=logs/tail/e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382
+[s24] <- event logs/tail/event {"fromLine":null,"size":0,"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382","toLine":null,"type":"reset"}
+[s24] <- event logs/tail/event {"size":0,"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382","type":"eof"}
+[s24] <- binary logs/tail/e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382 offset=0 bytes=3 line="a1"
+[s24] <- binary logs/tail/e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382 offset=3 bytes=3 line="a2"
+[s24] <- event logs/tail/event {"size":6,"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382","type":"eof"}
+[s24] <- binary logs/tail/e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382 offset=6 bytes=3 line="b1"
+[s24] <- event logs/tail/event {"size":9,"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382","type":"eof"}
+[s24] <- binary logs/tail/e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382 offset=9 bytes=3 line="c1"
+[s24] <- binary logs/tail/e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382 offset=12 bytes=3 line="c2"
+[s24] <- event logs/tail/event {"size":15,"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382","type":"eof"}
+[s24]    evidence: 5/5 frames in append order, offsets continuous (baseline = append plan), eof size=15
+[s24] -> 5 logs/tail/stop {"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382"}
+[s24] <- 5 logs/tail/stop ok {"success":true} (1ms)
+[s24]    evidence: post-stop append z1 delivered nothing in 7s (>3 polls): frames +0, events +0
+[s24]    cleanup: podman exec rm -rf /tmp/e2e-m4/s24
+[s24] RESULT s24 PASS — live tail ok: 5 frame urut persis baseline append, offsets kontinu, stop menghentikan tanpa duplikat/kehilangan

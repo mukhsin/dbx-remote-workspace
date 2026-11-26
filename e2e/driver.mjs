@@ -43,6 +43,31 @@
 //                                                  missing path, inline cap)
 // s14/s15/s16/s17 need podman + openssh-e2e (container lane = ground truth:
 // sha256sum/xxd/od/dd/touch, and the root-owned dir in s17).
+// M4 log-explorer scenarios (docs/E2E_M4.md; samples podman-cp'd into
+// /tmp/e2e-m4/, synthetic fixtures in /tmp/e2e-m4/<id>):
+//   node e2e/driver.mjs s18 ...                   (big read: paged logs/read,
+//                                                  byte union vs container stat)
+//   node e2e/driver.mjs s19 ...                   (auto-detect: Log4j on both
+//                                                  calibration samples, pinned
+//                                                  entry/continuation counts)
+//   node e2e/driver.mjs s20 ...                   (filters: level/keyword/regex/
+//                                                  time/AND/OR vs awk baselines)
+//   node e2e/driver.mjs s21 ...                   (JSON lines flatten + formatted
+//                                                  payload re-parse)
+//   node e2e/driver.mjs s22 ...                   (XML compact + pretty, canonical
+//                                                  formatter from structure)
+//   node e2e/driver.mjs s23 ...                   (custom named-group parser,
+//                                                  auto-detect chain)
+//   node e2e/driver.mjs s24 ...                   (live tail: append batches via
+//                                                  podman exec, order/count, stop)
+//   node e2e/driver.mjs s25 ...                   (rotation: same-size truncate +
+//                                                  mv rotate, stream restarts at 0)
+//   node e2e/driver.mjs s26 ...                   (export: chunk union sha256 vs
+//                                                  grep-baseline, single-pass RPC count)
+//   node e2e/driver.mjs s27 ...                   (negatives: missing file, invalid
+//                                                  regex, missing tail file, ping alive)
+// s18..s27 need podman + openssh-e2e (baseline numbers come from awk/sha256sum
+// inside the container, never from the sidecar under test).
 //
 // Shared options: --host (default 127.0.0.1), --port (default 2222),
 // --username (default tester; the M2 container user is e2e),
@@ -55,6 +80,7 @@
 // /tmp/e2e-m2/<scenario>/fixture.bin), --download-to <path> (kept only for
 // command symmetry; bytes are hashed in memory), --chunk-size <n> (send
 // clamp; the negotiated cap always wins).
+// M4 options: --container (default openssh-e2e) is the baseline lane.
 //
 // Secrets (password file, key file) are read from disk, pushed into the
 // lifecycle payload, and never printed: every logged payload passes through
@@ -66,7 +92,7 @@ import { open, readFile, writeFile, rm, mkdir, stat } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_SIDECAR = path.join(
@@ -122,6 +148,22 @@ class Logger {
       return `${text.slice(0, 2000)} ...<truncated, ${text.length} chars>`;
     }
     return text;
+  }
+
+  /** Shape-only dump for logs/* responses: calibration sample bytes must
+   * never reach the evidence files (they are never committed to git). */
+  static logsResultShape(method, result) {
+    if (method === "logs/read") {
+      const dataBytes = result?.dataBase64 ? Buffer.from(result.dataBase64, "base64").length : 0;
+      return `{nextOffset:${result?.nextOffset} fileSize:${result?.fileSize} truncated:${result?.truncated} dataBytes:${dataBytes}}`;
+    }
+    if (method === "logs/export") {
+      return `{lines:${result?.lines?.length} nextLine:${result?.nextLine} nextOffset:${result?.nextOffset} eof:${result?.eof}}`;
+    }
+    if (method === "logs/search") {
+      return `{total:${result?.total} page:${result?.page} pageSize:${result?.pageSize} truncated:${result?.truncated} entries:${result?.entries?.length} parser:${result?.parser}}`;
+    }
+    return null;
   }
 }
 
@@ -183,6 +225,8 @@ class SidecarDriver {
     this.events = [];
     this.progress = []; // every sftp/transfer/progress event, with receivedAt
     this.inboxes = new Map(); // "ack:<taskId>" / "download:<channel>" -> Inbox
+    this.tailEvents = []; // every logs/tail/event param set, with receivedAt
+    this.tailLinesReceived = 0; // total tail line frames routed (post-stop proof)
     this.maxChunkBytes = null; // --chunk-size send clamp; the negotiated cap wins
     this.nextRequestId = 1;
     this.pending = new Map(); // numeric id -> {resolve, reject, method}
@@ -287,6 +331,24 @@ class SidecarDriver {
       this.logger.log(`<- binary ${channel} offset=${frame.offset} bytes=${frame.data.length}`);
       return;
     }
+    if (channel.startsWith("logs/tail/")) {
+      // Tail line frame layout (PLAN_M4 decision 6, REQUIREMENTS section 6):
+      // [offset u64 BE | UTF-8 line | \n]. One frame per line.
+      const streamId = channel.slice("logs/tail/".length);
+      const lineBytes = data.subarray(8);
+      const frame = {
+        channel,
+        streamId,
+        offset: Number(data.readBigUInt64BE(0)),
+        newlineTerminated: lineBytes.length > 0 && lineBytes.at(-1) === 0x0a,
+        line: Buffer.from(lineBytes.subarray(0, lineBytes.length - (lineBytes.at(-1) === 0x0a ? 1 : 0))).toString("utf8"),
+        rawBytes: lineBytes.length,
+      };
+      this.tailLinesReceived += 1;
+      this.inbox(`tailLine:${streamId}`).push(frame);
+      this.logger.log(`<- binary ${channel} offset=${frame.offset} bytes=${frame.rawBytes} line=${JSON.stringify(frame.line.slice(0, 80))}`);
+      return;
+    }
     this.logger.log(`<- binary frame ${channel} bytes=${data.length} (unrouted)`);
   }
 
@@ -321,6 +383,11 @@ class SidecarDriver {
       if (message.method === "sftp/transfer/progress") {
         this.progress.push({ ...(message.params ?? {}), receivedAt });
       }
+      if (message.method === "logs/tail/event") {
+        const params = message.params ?? {};
+        this.tailEvents.push({ ...params, receivedAt });
+        this.inbox(`tailEvent:${params.streamId}`).push(params);
+      }
       this.logger.log(`<- event ${message.method} ${this.logger.dump(message.params ?? {})}`);
       return;
     }
@@ -339,6 +406,30 @@ class SidecarDriver {
   /** Every progress event recorded for one task, in arrival order. */
   progressFor(taskId) {
     return this.progress.filter((event) => event.taskId === taskId);
+  }
+
+  /** Next tail line frame for a stream; fails loudly on a non-\n frame. */
+  async takeTailLine(streamId, timeoutMs = 15_000) {
+    const frame = await this.inbox(`tailLine:${streamId}`).take(timeoutMs);
+    assert(frame.newlineTerminated, "tail line frames must end with \\n", JSON.stringify(frame));
+    return frame;
+  }
+
+  /** Next control event of one expected type for a stream. */
+  async takeTailEvent(streamId, type, timeoutMs = 15_000) {
+    const event = await this.inbox(`tailEvent:${streamId}`).take(timeoutMs);
+    assert(
+      event.type === type,
+      `tail event type ${type} expected`,
+      JSON.stringify(event),
+    );
+    assert(typeof event.streamId === "string" && event.streamId.length > 0, "control events carry the streamId", JSON.stringify(event));
+    return event;
+  }
+
+  /** Tail control events recorded after a timestamp (post-stop silence proof). */
+  tailEventsAfter(timestamp) {
+    return this.tailEvents.filter((event) => event.receivedAt > timestamp);
   }
 
   /** Answers host/requestUserInput per the configured policy. */
@@ -383,7 +474,8 @@ class SidecarDriver {
         method,
         resolve: (result) => {
           clearTimeout(timer);
-          this.logger.step(`<- ${id} ${method} ok ${this.logger.dump(result)}`, startedAt);
+          const shape = Logger.logsResultShape(method, result);
+          this.logger.step(`<- ${id} ${method} ok ${shape ?? this.logger.dump(result)}`, startedAt);
           resolve(result);
         },
         reject: (error) => {
@@ -871,6 +963,233 @@ function deterministicText(size, label) {
     line += 1;
   }
   return Buffer.concat(rows).subarray(0, size);
+}
+
+// ---------------------------------------------------------------------------
+// M4 helpers (docs/E2E_M4.md). Baseline numbers are computed INSIDE the
+// container (awk/sha256sum/wc via podman exec) — never from the sidecar under
+// test. execFileSync spawns podman.exe directly, so the git-bash MSYS path
+// rewrite cannot touch the remote paths here (see E2E_M4 gotcha).
+// ---------------------------------------------------------------------------
+
+/** Calibration sample path inside the container (never committed to git). */
+const M4_SAMPLE_DIR = "/tmp/e2e-m4";
+
+// Log4j entry start: `yyyy-MM-dd HH:mm:ss,SSS ` — the same shape the engine's
+// LOG4J_PATTERN anchors on (backend/src/logs/parser.rs), written without
+// interval regexes so busybox awk matches it.
+const AWK_TS_LINE = /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/;
+const AWK_TS_LINE_SRC = "^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],";
+
+/**
+ * Entry-block evaluator: mirrors the parser's entry model — a block starts at
+ * a timestamp line and grows with continuation lines. `firstLineExpr` sees the
+ * entry's first line ($1.. fields); `blockExpr` sees the accumulated block
+ * text (`text`, first line + continuations joined with \n). join "and"/"or"
+ * combines both predicates the way FilterSet does.
+ */
+function awkBlockCounter({ join = "and", firstLine = "1", block = "1" } = {}) {
+  const op = join === "or" ? "||" : "&&";
+  return `BEGIN { started = 0; n = 0 } $0 ~ /${AWK_TS_LINE_SRC}/ { if (started) { if (keep1 ${op} (${block})) n++ } text = $0; keep1 = (${firstLine}); started = 1; next } { if (started) text = text "\\n" $0 } END { if (started) { if (keep1 ${op} (${block})) n++ } print n + 0 }`;
+}
+
+/** Lines of every block matching the predicate, \r stripped (the engine's
+ * decode_line normalizes CRLF; the awk baseline must mirror that). */
+function awkBlockLines({ firstLine = "1", block = "1" } = {}) {
+  return `function emit() { if (!started || !f1 || !(${block})) return; m = split(text, parts, "\\n"); for (i = 1; i <= m; i++) { line = parts[i]; sub(/\\r$/, "", line); print line } } BEGIN { started = 0; f1 = 0 } $0 ~ /${AWK_TS_LINE_SRC}/ { emit(); text = $0; f1 = (${firstLine}); started = 1; next } { if (started) text = text "\\n" $0 } END { emit() }`;
+}
+
+async function containerAwk(container, file, program) {
+  const output = execFileSync("podman", ["exec", container, "awk", program, file]).toString("utf8");
+  return output.trimEnd();
+}
+
+/** awk through the shell lane — for programs that pipe (| wc -l, | sha256sum).
+ * The generated programs carry no single quotes, so the shell quoting is safe. */
+async function containerAwkPipe(container, file, program, pipe) {
+  const output = execFileSync("podman", ["exec", container, "sh", "-c", `awk '${program}' ${file} ${pipe}`]).toString("utf8");
+  return output.trimEnd();
+}
+
+async function containerAwkCount(container, file, program, label) {
+  const output = await containerAwk(container, file, program);
+  const count = /^([0-9]+)$/.exec(output)?.[1];
+  assert(count !== undefined, `awk baseline not a number`, JSON.stringify(output));
+  return { count: Number(count), program, output, label };
+}
+
+/** sha256sum + byte/line facts of one container file, straight off disk. */
+async function containerFileFacts(container, file, log) {
+  const sha = remoteSha256(container, file);
+  const stat = podmanExec(container, ["wc", "-l", "-c", file]).toString("utf8").trim();
+  const match = /^\s*(\d+)\s+(\d+)\s/.exec(stat);
+  assert(match, `wc -l -c output not parseable`, stat);
+  const facts = { lines: Number(match[1]), bytes: Number(match[2]), sha256: sha };
+  log.log(`   baseline: podman exec wc -l -c ${file} -> lines=${facts.lines} bytes=${facts.bytes}; sha256sum -> ${sha}`);
+  return facts;
+}
+
+/** Evidence line pairing an independent baseline with the driver number. */
+function logBaseline(log, { label, program, count }) {
+  log.log(`   baseline ${label}: podman exec awk '${program}' -> ${count}`);
+}
+
+/** logs/open + parser/entry-count assertions against the container baseline. */
+async function logsOpen(driver, connectionId, file, extra = {}) {
+  return driver.request("logs/open", { connectionId, file, ...extra });
+}
+
+/**
+ * Walks every page of one filter and returns the collected entries. Asserts
+ * pagination invariants on the way: stable total, 1-based pages, bounded page
+ * size, and the page count matching ceil(total/pageSize).
+ */
+async function searchAllPages(driver, connectionId, file, filter, log, pageSize = 200, extra = {}) {
+  let total = null;
+  const entries = [];
+  let page = 1;
+  for (;;) {
+    const result = await driver.request("logs/search", {
+      connectionId, file, filter, page, pageSize, sort: "asc", ...extra,
+    });
+    if (total === null) total = result.total;
+    assert(result.total === total, "total must stay stable across pages", `${result.total} vs ${total}`);
+    assert(result.page === page, "pages must be served 1-based in order", JSON.stringify({ page: result.page, asked: page }));
+    assert(result.pageSize === pageSize, "pageSize echo must match", JSON.stringify(result.pageSize));
+    assert(result.entries.length <= pageSize, "a page must be bounded by pageSize", JSON.stringify(result.entries.length));
+    entries.push(...result.entries);
+    if (page * pageSize >= total) break;
+    page += 1;
+  }
+  assert(entries.length === total, "walking every page must collect exactly total entries", `${entries.length} vs ${total}`);
+  assert(page === Math.max(1, Math.ceil(total / pageSize)), "page count must equal ceil(total/pageSize)", `${page} for total ${total}`);
+  return { total, entries, pages: page, pageSize };
+}
+
+/** mkdir the fixture dir via the SFTP lane and drop one text file. */
+async function writeTextFixture(driver, connectionId, remotePath, text, log) {
+  await mkdirParents(driver, connectionId, remoteDir(remotePath), log);
+  await driver.request("sftp/write", { connectionId, path: remotePath, dataBase64: Buffer.from(text, "utf8").toString("base64") });
+  log.log(`   fixture: sftp/write ${remotePath} (${Buffer.byteLength(text)}B text)`);
+}
+
+function deepEqualJson(left, right) {
+  if (left === right) return true;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((item, index) => deepEqualJson(item, right[index]));
+  }
+  if (left && right && typeof left === "object" && typeof right === "object") {
+    const keysLeft = Object.keys(left).sort();
+    const keysRight = Object.keys(right).sort();
+    return JSON.stringify(keysLeft) === JSON.stringify(keysRight)
+      && keysLeft.every((key) => deepEqualJson(left[key], right[key]));
+  }
+  return false;
+}
+
+/**
+ * Minimal XML element parser (tags, attributes, nesting; whitespace-only text
+ * ignored) so the driver can independently compare a formatted payload's
+ * structure against the fixture's original XML.
+ */
+function parseXmlTree(text) {
+  let pos = 0;
+  const fail = (why) => {
+    throw new Error(`xml probe: ${why} at ${pos}: ${JSON.stringify(text.slice(pos, pos + 30))}`);
+  };
+  const skipWs = () => {
+    while (pos < text.length && /\s/.test(text[pos])) pos += 1;
+  };
+  const tagName = (at) => /^[A-Za-z_][\w.-]*/.exec(text.slice(at))?.[0];
+  const parseTag = () => {
+    pos += 1;
+    const name = tagName(pos);
+    if (!name) fail("tag name");
+    pos += name.length;
+    const attrs = {};
+    for (;;) {
+      skipWs();
+      if (text[pos] === "/" && text[pos + 1] === ">") {
+        pos += 2;
+        return { name, attrs, children: [] };
+      }
+      if (text[pos] === ">") {
+        pos += 1;
+        break;
+      }
+      const attrName = tagName(pos);
+      if (!attrName) fail("attr name");
+      pos += attrName.length;
+      skipWs();
+      if (text[pos] !== "=") fail("attr =");
+      pos += 1;
+      skipWs();
+      const quote = text[pos];
+      if (quote !== '"' && quote !== "'") fail("attr quote");
+      pos += 1;
+      const end = text.indexOf(quote, pos);
+      if (end < 0) fail("attr close");
+      attrs[attrName] = text.slice(pos, end);
+      pos = end + 1;
+    }
+    const children = [];
+    for (;;) {
+      skipWs();
+      if (text.startsWith("</", pos)) {
+        pos += 2;
+        const close = tagName(pos);
+        if (close !== name) fail("mismatched close");
+        pos += close.length;
+        skipWs();
+        if (text[pos] !== ">") fail("close >");
+        pos += 1;
+        return { name, attrs, children };
+      }
+      if (text[pos] === "<") {
+        children.push(parseTag());
+        continue;
+      }
+      fail("unexpected content");
+    }
+  };
+  skipWs();
+  if (text[pos] !== "<") fail("root");
+  const root = parseTag();
+  skipWs();
+  if (pos !== text.length) fail("trailing content");
+  return root;
+}
+
+/** Consistent indentation from structure: every line sits exactly 2 spaces
+ * per nesting depth, opens/closes balance, elements are whole lines. */
+function assertIndentationFromStructure(xmlText, log) {
+  const lines = xmlText.split("\n");
+  const opens = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const indent = line.length - line.trimStart().length;
+    const body = line.trim();
+    const depth = opens.length;
+    if (body.startsWith("</")) {
+      assert(indent === (depth - 1) * 2, "close lines must sit at their element's depth", `line ${index + 1} indent ${indent} vs ${(depth - 1) * 2}`);
+      const name = body.slice(2, -1);
+      assert(opens.at(-1) === name, "close must match the innermost open", `${name} vs ${opens.at(-1)}`);
+      opens.pop();
+    } else {
+      assert(indent === depth * 2, "open/self-close lines must sit exactly 2 spaces per depth", `line ${index + 1} indent ${indent} vs ${depth * 2}`);
+      const name = /^<([\w.-]+)/.exec(body)?.[1];
+      assert(name, "element line must carry a tag", body);
+      if (body.endsWith("/>")) {
+        // Self-closing: no depth change.
+      } else if (body.endsWith(">")) {
+        opens.push(name);
+      } else {
+        assert(false, "an element must be a complete open or self-close on one line", body);
+      }
+    }
+  }
+  assert(opens.length === 0, "all elements must close", JSON.stringify(opens));
+  log.log(`   evidence: indentation check over ${lines.length} formatted lines: 2 spaces per depth, balanced`);
 }
 
 // ---------------------------------------------------------------------------
@@ -1894,6 +2213,535 @@ const scenarios = {
     await cleanupRemote(driver, connectionId, dir, log);
     return `negatif ok: readonly=${readOnly.code}, missing=${missing.code}, cap=${cap.code}; ping hidup setelah tiap negatif`;
   },
+
+  // -----------------------------------------------------------------------
+  // M4 scenarios (docs/E2E_M4.md). Calibration samples live at
+  // /tmp/e2e-m4/*.log (podman-cp'd, deleted after the run); synthetic
+  // fixtures go to /tmp/e2e-m4/<id>/ via the SFTP lane. Every expected
+  // number is computed inside the container first, then compared.
+  // -----------------------------------------------------------------------
+
+  /** S18: big read — paged logs/read over hostlogic.log; the byte union must
+   * equal the container's file (stat size + sha256), every response bounded. */
+  async s18(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const file = `${M4_SAMPLE_DIR}/hostlogic.log`;
+    const facts = await containerFileFacts(options.container, file, log);
+
+    const maxBytes = 256 * 1024;
+    const sizes = [];
+    const parts = [];
+    let offset = 0;
+    let rpcs = 0;
+    for (;;) {
+      const read = await driver.request("logs/read", { connectionId, file, offset, maxBytes });
+      rpcs += 1;
+      const data = Buffer.from(read?.dataBase64 ?? "", "base64");
+      assert(data.length <= maxBytes, `response ${rpcs} must stay bounded by maxBytes`, `${data.length} > ${maxBytes}`);
+      assert(Number(read.nextOffset) === offset + data.length, "nextOffset must be offset+bytes", `${read.nextOffset} vs ${offset + data.length}`);
+      assert(Number(read.fileSize) === facts.bytes, "fileSize must equal the container stat", `${read.fileSize} vs ${facts.bytes}`);
+      assert(read.truncated === (offset + data.length < facts.bytes), "truncated must mean more bytes remain", `truncated=${read.truncated} at ${offset + data.length}/${facts.bytes}`);
+      sizes.push(data.length);
+      parts.push(data);
+      offset = Number(read.nextOffset);
+      if (!read.truncated) break;
+    }
+    assert(offset === facts.bytes, "the page walk must end exactly at EOF", `${offset} vs ${facts.bytes}`);
+    assert(rpcs > 1, "a 4.37 MB file must span multiple bounded chunks", `${rpcs}`);
+    const union = Buffer.concat(parts);
+    assert(union.length === facts.bytes, "the chunk union must have every byte", `${union.length} vs ${facts.bytes}`);
+    const unionHash = sha256(union);
+    assert(unionHash === facts.sha256, "the chunk union must hash equal to the container file", `${unionHash} vs ${facts.sha256}`);
+    log.log(`   evidence: rpcs=${rpcs} sizes=${sizes.join(",")} unionBytes=${union.length} unionSha256=${unionHash} containerSha256=${facts.sha256}`);
+    return `baca log besar ok: ${rpcs} chunk bounded, byte union sha256 = baseline container stat`;
+  },
+
+  /** S19: auto-detect on both calibration samples — Log4j chosen, entry and
+   * continuation counts equal the independent awk baseline and doc fact 3. */
+  async s19(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const entriesProgram = awkBlockCounter({});
+    const pins = [
+      { name: "hostlogic.log", wantEntries: 7513, wantConts: 27990 },
+      { name: "sibs-profiler.log", wantEntries: 592, wantConts: 517 },
+    ];
+    for (const pin of pins) {
+      const file = `${M4_SAMPLE_DIR}/${pin.name}`;
+      const facts = await containerFileFacts(options.container, file, log);
+      const baseline = await containerAwkCount(options.container, file, entriesProgram, "timestamp-prefix entries");
+      logBaseline(log, baseline);
+      assert(baseline.count === pin.wantEntries, `${pin.name} awk baseline must match the doc pin`, `${baseline.count} vs ${pin.wantEntries}`);
+
+      const open = await logsOpen(driver, connectionId, file);
+      assert(open?.parser === "log4j", "auto-detect must pick Log4j", log.dump(open));
+      assert(open.entries === baseline.count, "driver entries must equal the awk baseline", `${open.entries} vs ${baseline.count}`);
+      assert(open.continuationLines === facts.lines - baseline.count, "continuations must be total-lines minus entries", `${open.continuationLines} vs ${facts.lines - baseline.count}`);
+      assert(open.entries === pin.wantEntries && open.continuationLines === pin.wantConts, "counts must match the doc pin (fakta 3)", `${open.entries}/${open.continuationLines}`);
+      assert(open.entries + open.continuationLines === facts.lines, "no line lost or duplicated: entries+continuations = total lines", `${open.entries + open.continuationLines} vs ${facts.lines}`);
+      log.log(`   evidence: ${pin.name} parser=${open.parser} entries=${open.entries} continuationLines=${open.continuationLines} (awk baseline ${baseline.count}, wc -l ${facts.lines})`);
+
+      const page = await driver.request("logs/search", { connectionId, file, page: 1, pageSize: 20 });
+      assert(page.total === baseline.count, "search total must equal the entry count", `${page.total} vs ${baseline.count}`);
+      assert(page.parser === "log4j", "search must agree with the open parser", page.parser);
+      let multi = null;
+      for (let scan = 1; scan <= page.total && !multi; scan += 1) {
+        const chunk = await driver.request("logs/search", { connectionId, file, page: scan, pageSize: 200 });
+        multi = chunk.entries.find((entry) => entry.raw.includes("\n")) ?? null;
+      }
+      assert(multi, "a continuation-bearing entry must exist in the file");
+      assert(multi.raw.split("\n").length - 1 <= open.continuationLines, "continuation lines ride inside raw", multi.raw.split("\n").length);
+      log.log(`   evidence: entry no=${multi.no} rides ${multi.raw.split("\n").length} raw lines (timestamp-less lines join their entry)`);
+    }
+    return `auto-detect ok: Log4j di kedua sampel, entri 7513/592, lanjutan 27990/517 = baseline awk`;
+  },
+
+  /** S20: filters — every result count equals an independent awk baseline over
+   * entry blocks; level is token-structured (ERR rejected at the boundary). */
+  async s20(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const file = `${M4_SAMPLE_DIR}/hostlogic.log`;
+    const cases = [
+      { label: "level=ERROR", filter: { level: "ERROR" }, awk: { firstLine: '$3 == "ERROR"' } },
+      { label: "keyword 'transact toHostVO' (AND)", filter: { keyword: "transact toHostVO" }, awk: { block: 'text ~ /transact/ && text ~ /toHostVO/' } },
+      { label: "regex AdapterException", filter: { regex: "AdapterException" }, awk: { block: "text ~ /AdapterException/" } },
+      { label: "time 15:05:00-15:06:59", filter: { timeFrom: "2026-11-20 15:05:00", timeTo: "2026-11-20 15:06:59" }, awk: { firstLine: 'substr($0, 12, 8) >= "15:05:00" && substr($0, 12, 8) <= "15:06:59"' } },
+      { label: "AND level=ERROR + regex", filter: { join: "and", level: "ERROR", regex: "AdapterException" }, awk: { join: "and", firstLine: '$3 == "ERROR"', block: "text ~ /AdapterException/" } },
+      { label: "OR keyword + level=DEBUG", filter: { join: "or", keyword: "transact", level: "DEBUG" }, awk: { join: "or", block: "text ~ /transact/", firstLine: '$3 == "DEBUG"' } },
+    ];
+    const verdicts = [];
+    for (const item of cases) {
+      const baseline = await containerAwkCount(options.container, file, awkBlockCounter(item.awk), item.label);
+      logBaseline(log, baseline);
+      const walk = await searchAllPages(driver, connectionId, file, item.filter, log, 200);
+      assert(walk.total === baseline.count, `filter [${item.label}] total must equal the awk baseline`, `${walk.total} vs ${baseline.count}`);
+      log.log(`   evidence: [${item.label}] driver total=${walk.total} pages=${walk.pages} pageSize=200 = baseline ${baseline.count}`);
+      if (item.filter.timeFrom) {
+        const low = item.filter.timeFrom.slice(11, 19);
+        const high = item.filter.timeTo.slice(11, 19);
+        assert(walk.entries.every((entry) => entry.ts && entry.ts.slice(11, 19) >= low && entry.ts.slice(11, 19) <= high), "every time-filtered entry must sit inside the window", walk.entries[0]?.ts);
+        log.log(`   evidence: time window per-entry check on ${walk.entries.length} entries, bounds [${low}, ${high}]`);
+      }
+      verdicts.push(`${item.label}=${walk.total}`);
+    }
+
+    const substringBlocks = await containerAwkCount(
+      options.container,
+      file,
+      awkBlockCounter({ block: "text ~ /ERROR/" }),
+      "blocks containing substring ERROR (anywhere)",
+    );
+    logBaseline(log, substringBlocks);
+    log.log(`   evidence: token-ERROR baseline=${verdicts[0]} vs substring-ERROR baseline=${substringBlocks.count} (equal on this sample; the structure proof is the boundary rejection below)`);
+    const errRejected = await expectRpcError(() =>
+      driver.request("logs/search", { connectionId, file, filter: { level: "ERR" }, page: 1, pageSize: 10 }),
+    );
+    assert(/level/i.test(errRejected.message), "'ERR' must be rejected as an unknown level, never substring-matched", errRejected.message);
+    log.log(`   evidence: level 'ERR' rejected ${errRejected.code}: ${errRejected.message}`);
+    return `filter ok: ${verdicts.join(", ")}; semua = baseline awk independen`;
+  },
+
+  /** S21: JSON — json-lines entries extract structured fields and flatten
+   * nested objects with dot notation; a Request Message={...} payload is
+   * extracted and its formatted form re-parses to the same structure. */
+  async s21(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const dir = "/tmp/e2e-m4/s21";
+    await preCleanRemote(driver, connectionId, dir, log);
+
+    const jsonLines = [
+      { timestamp: "2026-11-20T15:05:13Z", level: "ERROR", message: "cache miss", durMs: 42, detail: { request: { id: "req-1" }, user: { id: "u-9", name: "ada" } } },
+      { ts: "2026-11-20T15:05:14Z", level: "INFO", message: "cache warm", durMs: 7, detail: { request: { id: "req-2" }, user: { id: "u-9", name: "ada" } } },
+      { timestamp: "2026-11-20T15:05:15Z", level: "WARN", message: "evict slow", durMs: 120, detail: { request: { id: "req-3" }, user: { id: "u-8", name: "bob" } } },
+      { ts: "2026-11-20T15:05:16Z", level: "ERROR", message: "timeout", durMs: 900, detail: { request: { id: "req-4" }, user: { id: "u-8", name: "bob" } } },
+      { timestamp: "2026-11-20T15:05:17Z", level: "INFO", message: "cache hit", durMs: 2, detail: { request: { id: "req-5" }, user: { id: "u-7", name: "cy" } } },
+      { ts: "2026-11-20T15:05:18Z", level: "DEBUG", message: "metrics", durMs: 1, detail: { request: { id: "req-6" }, user: { id: "u-7", name: "cy" } } },
+    ];
+    const jsonText = `${jsonLines.map((row) => JSON.stringify(row)).join("\n")}\n`;
+    const jsonPath = `${dir}/app-json.log`;
+    await writeTextFixture(driver, connectionId, jsonPath, jsonText, log);
+    assert(!jsonText.includes("detail.request.id"), "generator guarantee: the flattened key notation must not appear in the raw text");
+
+    const openJson = await logsOpen(driver, connectionId, jsonPath);
+    assert(openJson?.parser === "json", "auto-detect must pick the JSON lines parser", log.dump(openJson));
+    assert(openJson.entries === jsonLines.length, "one entry per JSON line", `${openJson.entries} vs ${jsonLines.length}`);
+    const jsonWalk = await searchAllPages(driver, connectionId, jsonPath, {}, log, 200);
+    for (let index = 0; index < jsonWalk.entries.length; index += 1) {
+      const entry = jsonWalk.entries[index];
+      assert(entry.level === jsonLines[index].level, "structured level must be extracted from the JSON field", `${entry.level} vs ${jsonLines[index].level}`);
+      assert((entry.ts ?? "").startsWith("2026-11-20 15:05:"), "structured ts must be extracted", entry.ts);
+      assert(entry.message === jsonLines[index].message, "message must be the JSON message field", `${entry.message} vs ${jsonLines[index].message}`);
+      assert(entry.raw === JSON.stringify(jsonLines[index]), "raw must stay the original line", entry.raw);
+    }
+    log.log(`   evidence: ${jsonWalk.entries.length} entries with extracted ts/level/message`);
+
+    const flatHit = await searchAllPages(driver, connectionId, jsonPath, { keyword: "detail.request.id" }, log, 200);
+    assert(flatHit.total === jsonLines.length, "the dot-notation flattened KEY must be searchable", `${flatHit.total} vs ${jsonLines.length}`);
+    const flatMiss = await searchAllPages(driver, connectionId, jsonPath, { keyword: "detail.request.missing" }, log, 200);
+    assert(flatMiss.total === 0, "an absent flattened key must not match", `${flatMiss.total}`);
+    const valueHit = await searchAllPages(driver, connectionId, jsonPath, { keyword: "req-3" }, log, 200);
+    assert(valueHit.total === 1 && valueHit.entries[0].raw.includes("req-3"), "a nested field VALUE must hit exactly its entry", `${valueHit.total}`);
+    log.log(`   evidence: flatten keyword detail.request.id -> ${flatHit.total}, absent key -> ${flatMiss.total}, nested value req-3 -> ${valueHit.total} (entry no=${valueHit.entries[0]?.no})`);
+
+    const payloadRows = [
+      { id: "gw-1", body: { items: [1, 2], note: "ok" }, meta: { trace: "t-9" } },
+      { id: "gw-2", body: { items: [3], note: "late" }, meta: { trace: "t-8" } },
+      { id: "gw-3", body: { items: [], note: "empty" }, meta: { trace: "t-7" } },
+    ];
+    const payloadText = payloadRows
+      .map((row, index) => `2026-11-20 15:06:00,00${index + 1} INFO com.app.Gateway (Gateway.java:4${index + 2}) - Request Message=${JSON.stringify(row)}`)
+      .join("\n") + "\n";
+    const payloadPath = `${dir}/payload-json.log`;
+    await writeTextFixture(driver, connectionId, payloadPath, payloadText, log);
+    const openPayload = await logsOpen(driver, connectionId, payloadPath);
+    assert(openPayload?.parser === "log4j", "the Request Message fixture must stay Log4j", log.dump(openPayload));
+    const payloadWalk = await searchAllPages(driver, connectionId, payloadPath, {}, log, 200);
+    assert(payloadWalk.total === payloadRows.length, "one entry per payload line", `${payloadWalk.total}`);
+    for (let index = 0; index < payloadWalk.entries.length; index += 1) {
+      const entry = payloadWalk.entries[index];
+      assert(entry.message === "Request Message=", "the message must be the prefix before the payload", entry.message);
+      assert(typeof entry.payload === "string" && entry.payload.length > 0, "the payload must be extracted and formatted", typeof entry.payload);
+      const reparsed = JSON.parse(entry.payload);
+      assert(deepEqualJson(reparsed, payloadRows[index]), "re-parsing the formatted payload must give the original structure", entry.payload);
+      assert(entry.payload.includes("\n"), "the formatted payload must be pretty-printed", entry.payload.slice(0, 40));
+      assert(!entry.payload.includes(JSON.stringify(payloadRows[index])), "the formatted payload must be rebuilt, not the compact original", entry.payload.slice(0, 40));
+    }
+    log.log(`   evidence: ${payloadWalk.entries.length} payloads extracted, formatted re-parses deep-equal, formatter rebuilt (not copied)`);
+
+    await cleanupRemote(driver, connectionId, dir, log);
+    return `JSON ok: json lines flatten (key ${flatHit.total}/absent 0/value 1), payload formatted re-parse = struktur sama`;
+  },
+
+  /** S22: XML — compact one-line and pretty multiline payloads both extract;
+   * the formatter emits consistent indentation from the parsed structure
+   * (compact and pretty converge on the same canonical text). */
+  async s22(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const dir = "/tmp/e2e-m4/s22";
+    await preCleanRemote(driver, connectionId, dir, log);
+
+    const compactXml = `<order id="1"><item sku="A" qty="2"/><item sku="B" qty="1"/></order>`;
+    const prettyXml = `<order id="1">\n    <item sku="A" qty="2"/>\n    <item sku="B" qty="1"/>\n</order>`;
+    const text = [
+      `2026-11-20 15:10:00,000 INFO com.app.Svc (Svc.java:7) - request =${compactXml}`,
+      `2026-11-20 15:10:01,000 INFO com.app.Svc (Svc.java:8) - response =\n${prettyXml}`,
+    ].join("\n") + "\n";
+    const path = `${dir}/xml.log`;
+    await writeTextFixture(driver, connectionId, path, text, log);
+
+    const open = await logsOpen(driver, connectionId, path);
+    assert(open?.parser === "log4j", "the XML fixture must stay Log4j (payloads ride the message block)", log.dump(open));
+    assert(open.entries === 2, "the pretty XML lines must group as continuations of entry 2", `${open.entries} entries`);
+    const walk = await searchAllPages(driver, connectionId, path, {}, log, 200);
+    assert(walk.total === 2, "two entries", `${walk.total}`);
+    const compactEntry = walk.entries[0];
+    const prettyEntry = walk.entries[1];
+    assert(typeof compactEntry.payload === "string" && typeof prettyEntry.payload === "string", "both XML forms must extract a payload", `${typeof compactEntry.payload}/${typeof prettyEntry.payload}`);
+    assert(!compactEntry.raw.includes("\n"), "compact entry raw stays one line");
+    assert(prettyEntry.raw.includes("\n    <item"), "pretty entry raw keeps the multiline block", prettyEntry.raw);
+
+    const compactTree = parseXmlTree(compactEntry.payload);
+    const prettyTree = parseXmlTree(prettyEntry.payload);
+    assert(JSON.stringify(compactTree) !== "null" && JSON.stringify(compactTree) === JSON.stringify(prettyTree), "formatted outputs must re-parse to identical structures", compactEntry.payload);
+    const inputTree = parseXmlTree(compactXml);
+    assert(JSON.stringify(inputTree) === JSON.stringify(compactTree), "the structure must equal the original XML", compactXml);
+    assert(compactEntry.payload !== compactXml, "the formatter must not echo the compact input", compactEntry.payload);
+    assert(prettyEntry.payload !== prettyXml, "the formatter must not echo the pretty input (4-space indents)", prettyEntry.payload);
+    assert(compactEntry.payload === prettyEntry.payload, "compact and pretty must converge on one canonical output", `${compactEntry.payload}\n---\n${prettyEntry.payload}`);
+    assertIndentationFromStructure(compactEntry.payload, log);
+    log.log(`   evidence: compact+pretty payloads converge (${compactEntry.payload.split("\n").length} lines, canonical), indentation consistent from structure`);
+
+    await cleanupRemote(driver, connectionId, dir, log);
+    return `XML ok: compact + pretty terekstrak, formatter menghasilkan indentasi konsisten dari struktur`;
+  },
+
+  /** S23: custom named-group parser — ts/level/message map from the named
+   * captures, extra groups become searchable fields, and the custom parser
+   * joins the auto-detect chain without displacing Log4j on its own file. */
+  async s23(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const dir = "/tmp/e2e-m4/s23";
+    await preCleanRemote(driver, connectionId, dir, log);
+
+    const rows = [
+      { ts: "2026-11-20T15:00:00Z", level: "WARN", service: "auth", user: "u-7", message: "token expired for u-7" },
+      { ts: "2026-11-20T15:00:05Z", level: "ERROR", service: "db", user: "u-8", message: "connection refused" },
+      { ts: "2026-11-20T15:00:09Z", level: "INFO", service: "auth", user: "u-7", message: "retry ok" },
+    ];
+    const text = rows.map((row) => `[${row.ts}][${row.level}][svc=${row.service}][user=${row.user}] ${row.message}`).join("\n") + "\n";
+    const path = `${dir}/svc.log`;
+    await writeTextFixture(driver, connectionId, path, text, log);
+    assert(!text.includes("service"), "generator guarantee: the field name 'service' must not appear in the raw text");
+    const customPattern = "^\\[(?<timestamp>[^]]+)\\]\\[(?<level>[A-Z]+)\\]\\[svc=(?<service>[a-z]+)\\]\\[user=(?<user>[^]]+)\\] (?<message>.*)$";
+
+    const forced = await logsOpen(driver, connectionId, path, { parser: "custom", customPattern });
+    assert(forced?.parser === "custom", "forced custom parser must be chosen", log.dump(forced));
+    assert(forced.entries === rows.length, "every generator line must parse", `${forced.entries} vs ${rows.length}`);
+    assert(forced.continuationLines === 0, "a single-line format has no continuations", `${forced.continuationLines}`);
+    const walk = await searchAllPages(driver, connectionId, path, {}, log, 200);
+    for (let index = 0; index < walk.entries.length; index += 1) {
+      const entry = walk.entries[index];
+      assert((entry.ts ?? "").startsWith("2026-11-20 15:00:"), "timestamp group must map to ts", entry.ts);
+      assert(entry.level === rows[index].level, "level group must map to level", `${entry.level} vs ${rows[index].level}`);
+      assert(entry.message === rows[index].message, "message group must map to message", `${entry.message} vs ${rows[index].message}`);
+    }
+    log.log(`   evidence: generator baseline maps ts/level/message for ${walk.entries.length} entries`);
+
+    const fieldHit = await searchAllPages(driver, connectionId, path, { keyword: "service" }, log, 200);
+    assert(fieldHit.total === rows.length, "named group names must become searchable flattened fields", `${fieldHit.total}`);
+    const userHit = await searchAllPages(driver, connectionId, path, { keyword: "u-8" }, log, 200);
+    assert(userHit.total === 1 && userHit.entries[0].level === "ERROR", "a user group value must hit exactly its entry", JSON.stringify(userHit.total));
+    const levelHit = await searchAllPages(driver, connectionId, path, { level: "WARN" }, log, 200);
+    assert(levelHit.total === 1 && levelHit.entries[0].message === rows[0].message, "the structured level from the custom parser must filter", `${levelHit.total}`);
+    log.log(`   evidence: fields keyword 'service' -> ${fieldHit.total}, value 'u-8' -> ${userHit.total} (level ERROR), level WARN -> ${levelHit.total}`);
+
+    const auto = await logsOpen(driver, connectionId, path, { customPattern });
+    assert(auto?.parser === "custom" && auto.entries === rows.length, "auto-detect must include the custom parser in its chain (FR-4.17)", log.dump(auto));
+    const sampleWithCustom = await logsOpen(driver, connectionId, `${M4_SAMPLE_DIR}/hostlogic.log`, { customPattern });
+    assert(sampleWithCustom?.parser === "log4j" && sampleWithCustom.entries === 7513, "the custom parser must not displace Log4j on a Log4j file", log.dump(sampleWithCustom));
+    log.log(`   evidence: auto-detect with customPattern -> custom on svc.log; -> log4j (${sampleWithCustom.entries}) on hostlogic.log`);
+
+    await cleanupRemote(driver, connectionId, dir, log);
+    return `custom parser ok: named groups terpetakan (baseline generator), ikut rantai auto-detect tanpa menggeser Log4j`;
+  },
+
+  /** S24: live tail — append three batches via the container lane; binary
+   * line frames must arrive in append order (offsets continuous, baseline =
+   * the appends themselves); tail/stop ends delivery with no duplicates. */
+  async s24(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const dir = "/tmp/e2e-m4/s24";
+    const file = `${dir}/app.log`;
+    podmanExec(options.container, ["sh", "-c", `rm -rf ${dir} && mkdir -p ${dir} && : > ${file}`]);
+    log.log(`   setup: podman exec created empty ${file}`);
+
+    const start = await driver.request("logs/tail/start", { connectionId, file, lastN: 10 });
+    const streamId = start?.streamId;
+    assert(typeof streamId === "string" && streamId.length > 0, "tail/start must return a streamId", log.dump(start));
+    assert(streamId.startsWith(`${connectionId}:`), "streamId must follow {connectionId}:{file}:{millis} (decision 10)", streamId);
+    const channel = `logs/tail/${streamId}`;
+    log.log(`   evidence: streamId=${streamId} channel=${channel}`);
+
+    const reset = await driver.takeTailEvent(streamId, "reset");
+    assert(reset.fromLine === null && reset.toLine === null && Number(reset.size) === 0, "the probe on an empty file must select nothing (null line range)", JSON.stringify(reset));
+    await driver.takeTailEvent(streamId, "eof");
+
+    // The baseline is the append plan itself: every line, in order, with the
+    // byte offsets a pure append produces.
+    const batches = [["a1", "a2"], ["b1"], ["c1", "c2"]];
+    const expected = [];
+    let cursor = 0;
+    for (const batch of batches) {
+      const text = batch.map((line) => `${line}\n`).join("");
+      podmanExec(options.container, ["sh", "-c", `printf '${text}' >> ${file}`]);
+      for (const line of batch) {
+        expected.push({ line, offset: cursor });
+        cursor += line.length + 1;
+      }
+      const eof = await driver.takeTailEvent(streamId, "eof", 20_000);
+      assert(Number(eof.size) === cursor, "eof size must equal the appended bytes", `${eof.size} vs ${cursor}`);
+    }
+    const received = [];
+    for (const want of expected) {
+      const frame = await driver.takeTailLine(streamId, 20_000);
+      assert(frame.line === want.line, "frames must arrive in append order", `${frame.line} vs ${want.line}`);
+      assert(frame.offset === want.offset, "frame offsets must follow pure append", `${frame.offset} vs ${want.offset}`);
+      received.push(frame);
+    }
+    assert(received.length === expected.length, "no line lost or duplicated", `${received.length} vs ${expected.length}`);
+    log.log(`   evidence: ${received.length}/${expected.length} frames in append order, offsets continuous (baseline = append plan), eof size=${cursor}`);
+
+    const stop = await driver.request("logs/tail/stop", { streamId });
+    assert(stop?.success === true, "tail/stop must confirm", log.dump(stop));
+    const before = driver.tailLinesReceived;
+    const stopAt = Date.now();
+    podmanExec(options.container, ["sh", "-c", `printf 'z1\\n' >> ${file}`]);
+    await sleep(7_000);
+    assert(driver.tailLinesReceived === before, "no line frame may arrive after stop", `${driver.tailLinesReceived - before} new`);
+    const lateEvents = driver.tailEventsAfter(stopAt);
+    assert(lateEvents.length === 0, "no control event may arrive after stop", JSON.stringify(lateEvents));
+    log.log(`   evidence: post-stop append z1 delivered nothing in 7s (>3 polls): frames +${driver.tailLinesReceived - before}, events +${lateEvents.length}`);
+
+    podmanExec(options.container, ["sh", "-c", `rm -rf ${dir}`]);
+    log.log(`   cleanup: podman exec rm -rf ${dir}`);
+    return `live tail ok: ${received.length} frame urut persis baseline append, offsets kontinu, stop menghentikan tanpa duplikat/kehilangan`;
+  },
+
+  /** S25: rotation — (a) same-size truncate with different content (the
+   * length-shrink-only detection would miss it), (b) classic mv rotate. Both
+   * must emit a rotated control event and restart the stream at offset 0
+   * without losing a line. */
+  async s25(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const dir = "/tmp/e2e-m4/s25";
+    const file = `${dir}/app.log`;
+    podmanExec(options.container, ["sh", "-c", `rm -rf ${dir} && mkdir -p ${dir} && printf 'l1\\nl2\\n' > ${file}`]);
+    log.log(`   setup: podman exec created ${file} with l1/l2 (6 bytes)`);
+
+    const start = await driver.request("logs/tail/start", { connectionId, file, lastN: 10 });
+    const streamId = start?.streamId;
+    assert(typeof streamId === "string", "tail/start must return a streamId", log.dump(start));
+    const reset = await driver.takeTailEvent(streamId, "reset");
+    assert(Number(reset.size) === 6, "the initial probe must see the 6-byte file", JSON.stringify(reset));
+
+    const segments = [];
+    let cursor = 0;
+    let linesSeen = [];
+    const collectSegment = async (wantLines, timeoutLabel) => {
+      const segment = [];
+      for (const want of wantLines) {
+        const frame = await driver.takeTailLine(streamId, 20_000);
+        assert(frame.offset === cursor, `${timeoutLabel}: segment offsets must restart at 0`, `${frame.offset} vs ${cursor}`);
+        assert(frame.line === want, `${timeoutLabel}: frame content`, `${frame.line} vs ${want}`);
+        cursor += frame.line.length + 1;
+        segment.push(frame);
+      }
+      const eof = await driver.takeTailEvent(streamId, "eof", 20_000);
+      assert(Number(eof.size) === cursor, `${timeoutLabel}: eof size must match the segment bytes`, `${eof.size} vs ${cursor}`);
+      linesSeen = linesSeen.concat(segment.map((frame) => frame.line));
+      segments.push(segment);
+    };
+    await collectSegment(["l1", "l2"], "initial probe");
+
+    // (a) same-size truncate: content replaced, size stays 6. Detection rides
+    // the mtime identity alone — the length-shrink-only path cannot see it.
+    await sleep(2_100);
+    podmanExec(options.container, ["sh", "-c", `printf 'X9\\nY8\\n' | dd of=${file} bs=1 seek=0 conv=notrunc 2>/dev/null`]);
+    log.log("   setup (a): podman exec dd same-size rewrite (6 bytes -> 6 bytes, different content)");
+    await driver.takeTailEvent(streamId, "rotated", 20_000);
+    cursor = 0;
+    await collectSegment(["X9", "Y8"], "(a) same-size truncate");
+    log.log("   evidence: (a) same-size truncate -> rotated event, stream restarted at offset 0, X9/Y8 complete");
+
+    // (b) classic mv rotation: the path vanishes for one poll window; the new
+    // file (3 bytes) must arrive from offset 0.
+    await sleep(2_100);
+    podmanExec(options.container, ["sh", "-c", `mv ${file} ${file}.1 && printf 'n1\\n' > ${file}`]);
+    log.log("   setup (b): podman exec mv rotation + fresh file");
+    await driver.takeTailEvent(streamId, "rotated", 20_000);
+    cursor = 0;
+    await collectSegment(["n1"], "(b) mv rotation");
+    log.log("   evidence: (b) mv rotate -> rotated event, stream restarted at offset 0, n1 complete");
+
+    assert(JSON.stringify(linesSeen) === JSON.stringify(["l1", "l2", "X9", "Y8", "n1"]), "no line may be lost or duplicated across both rotations", JSON.stringify(linesSeen));
+    const errorEvents = driver.tailEvents.filter((event) => event.streamId === streamId && event.type === "error");
+    assert(errorEvents.length === 0, "neither rotation may degrade into an error event", JSON.stringify(errorEvents));
+    log.log(`   evidence: full line sequence ${JSON.stringify(linesSeen)}, ${segments.length} rotation segments, 0 error events`);
+
+    const stop = await driver.request("logs/tail/stop", { streamId });
+    assert(stop?.success === true, "tail/stop must confirm", log.dump(stop));
+    podmanExec(options.container, ["sh", "-c", `rm -rf ${dir}`]);
+    log.log(`   cleanup: podman exec rm -rf ${dir}`);
+    return `rotasi ok: same-size truncate + mv rotate terdeteksi, stream lanjut dari offset 0, urutan ${linesSeen.length} baris lengkap tanpa duplikat`;
+  },
+
+  /** S26: export — level=ERROR chunks continued via the echoed cursor until
+   * eof; the line union must hash equal to the awk/grep baseline and the RPC
+   * count must be single-pass minimal (5000-line cap per chunk). */
+  async s26(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const file = `${M4_SAMPLE_DIR}/hostlogic.log`;
+    const filter = { level: "ERROR" };
+
+    const linesProgram = awkBlockLines({ firstLine: '$3 == "ERROR"' });
+    const baselineHash = execFileSync("podman", ["exec", options.container, "sh", "-c", `awk '${linesProgram}' ${file} | sha256sum`]).toString("utf8").trim();
+    const hash = /^([0-9a-f]{64})/.exec(baselineHash)?.[1];
+    assert(hash, "baseline sha256sum not parseable", baselineHash);
+    log.log(`   baseline: podman exec awk '<ERROR-entry block lines>' ${file} | sha256sum -> ${hash}`);
+    const baselineLinesText = await containerAwkPipe(options.container, file, linesProgram, "| wc -l");
+    const baselineLines = Number(/^(\d+)$/.exec(baselineLinesText)?.[1]);
+    assert(Number.isInteger(baselineLines), "baseline line count not a number", baselineLinesText);
+    log.log(`   baseline: podman exec awk '<ERROR-entry block lines>' ${file} | wc -l -> ${baselineLines}`);
+
+    const EXPORT_MAX_LINES = 5000;
+    const linesOut = [];
+    let cursor = { line: 0, offset: 0 };
+    let rpcs = 0;
+    let lastChunk = null;
+    for (;;) {
+      const chunk = await driver.request("logs/export", { connectionId, file, filter, cursor });
+      rpcs += 1;
+      lastChunk = chunk;
+      assert(Array.isArray(chunk?.lines), "export must return a lines array", log.dump(chunk));
+      assert(chunk.lines.length <= EXPORT_MAX_LINES, "a chunk must respect the 5000-line cap", `${chunk.lines.length}`);
+      assert(Number(chunk.nextLine) === cursor.line + chunk.lines.length, "nextLine must continue the echoed cursor", `${chunk.nextLine} vs ${cursor.line + chunk.lines.length}`);
+      assert(Number(chunk.nextOffset) > cursor.offset || chunk.eof, "every chunk must advance the byte cursor (single-pass)", `${chunk.nextOffset} vs ${cursor.offset}`);
+      linesOut.push(...chunk.lines);
+      cursor = { line: Number(chunk.nextLine), offset: Number(chunk.nextOffset) };
+      if (chunk.eof) break;
+      assert(rpcs < 100, "export must terminate", `${rpcs}`);
+    }
+    assert(linesOut.length === baselineLines, "exported lines must equal the baseline line count", `${linesOut.length} vs ${baselineLines}`);
+    // Chunks may end below the cap at an entry boundary: a partial emit
+    // would orphan the entry's continuations, which a level filter drops
+    // (the S26 defect). The cap stays a maximum, so the walk count sits
+    // near total/cap; a squatted one-entry-per-chunk walk blows far past
+    // this bound.
+    assert(rpcs <= Math.ceil(linesOut.length / 4000) + 4, "the RPC count must stay single-pass (no squatted short chunks)", `${rpcs} for ${linesOut.length} lines`);
+    const union = `${linesOut.join("\n")}\n`;
+    const unionHash = sha256(Buffer.from(union, "utf8"));
+    assert(unionHash === hash, "the chunk union must hash equal to the independent grep baseline", `${unionHash} vs ${hash}`);
+    log.log(`   evidence: rpcs=${rpcs} lines=${linesOut.length} unionSha256=${unionHash} = baselineSha256=${hash}`);
+    return `export ok: ${rpcs} RPC single-pass, ${linesOut.length} baris, sha256 gabungan = baseline grep container`;
+  },
+
+  /** S27: negatives — missing file (read), invalid regex (search), missing
+   * tail file, custom parser without a pattern, unknown level 'ERR'. Every
+   * failure must be a clean typed RPC error and ping must stay alive. */
+    async s27(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const file = `${M4_SAMPLE_DIR}/hostlogic.log`;
+    const negatives = [];
+
+    const missingRead = await expectRpcError(() =>
+      driver.request("logs/read", { connectionId, file: `${M4_SAMPLE_DIR}/no-such.log`, offset: 0 }),
+    );
+    negatives.push(`read missing=${missingRead.code}`);
+    log.log(`   evidence: logs/read missing file -> ${missingRead.code}: ${missingRead.message}`);
+
+    const badRegex = await expectRpcError(() =>
+      driver.request("logs/search", { connectionId, file, filter: { regex: "([unclosed" }, page: 1, pageSize: 10 }),
+    );
+    assert(/regex|regular/i.test(badRegex.message), "an invalid regex must be a parse error, not a crash", badRegex.message);
+    negatives.push(`search badregex=${badRegex.code}`);
+    log.log(`   evidence: logs/search invalid regex -> ${badRegex.code}: ${badRegex.message}`);
+
+    const missingTail = await expectRpcError(() =>
+      driver.request("logs/tail/start", { connectionId, file: `${M4_SAMPLE_DIR}/no-such.log` }),
+    );
+    negatives.push(`tail missing=${missingTail.code}`);
+    log.log(`   evidence: logs/tail/start missing file -> ${missingTail.code}: ${missingTail.message} (synchronous, no dead streamId)`);
+
+    const customWithoutPattern = await expectRpcError(() =>
+      driver.request("logs/open", { connectionId, file, parser: "custom" }),
+    );
+    assert(/customPattern/i.test(customWithoutPattern.message), "parser custom without customPattern must name the requirement", customWithoutPattern.message);
+    negatives.push(`open custom-nopattern=${customWithoutPattern.code}`);
+    log.log(`   evidence: logs/open parser=custom without customPattern -> ${customWithoutPattern.code}: ${customWithoutPattern.message}`);
+
+    const unknownLevel = await expectRpcError(() =>
+      driver.request("logs/search", { connectionId, file, filter: { level: "ERR" }, page: 1, pageSize: 10 }),
+    );
+    assert(/level/i.test(unknownLevel.message), "'ERR' must be rejected as an unknown level (token-structured boundary)", unknownLevel.message);
+    negatives.push(`search level-ERR=${unknownLevel.code}`);
+    log.log(`   evidence: logs/search level 'ERR' -> ${unknownLevel.code}: ${unknownLevel.message}`);
+
+    for (const _ of negatives) {
+      const ping = await driver.request("ping", { probe: "alive" });
+      assert(ping?.echo?.probe === "alive", "sidecar must survive every negative", log.dump(ping));
+    }
+    log.log(`   evidence: ping hidup setelah ${negatives.length} negatif`);
+    return `negatif ok: ${negatives.join(",")}; error bersih tiap kasus, ping hidup`;
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -1902,7 +2750,11 @@ const scenarios = {
 
 function parseArgs(argv) {
   // M3 scenarios work in /tmp/e2e-m3/<id>; only s13 consumes --remote-path.
-  const m3WorkDir = /^s1[2-7]$/.test(argv[0]) ? `/tmp/e2e-m3/${argv[0]}` : null;
+  // M4 scenarios get /tmp/e2e-m4/<id> for synthetic fixtures (s21-s25); the
+  // calibration samples sit at /tmp/e2e-m4/*.log and need no flag.
+  const workDir = /^(s1[2-9]|s2[0-7])$/.test(argv[0])
+    ? `/tmp/e2e-${Number(argv[0].slice(1)) < 18 ? "m3" : "m4"}/${argv[0]}`
+    : null;
   const options = {
     scenario: argv[0],
     host: "127.0.0.1",
@@ -1917,7 +2769,7 @@ function parseArgs(argv) {
     passwordFile: null,
     keyFile: null,
     wrongPassword: "e2e-deliberately-wrong-password",
-    remotePath: m3WorkDir ? `${m3WorkDir}/big.bin` : `/tmp/e2e-m2/${argv[0]}/fixture.bin`,
+    remotePath: workDir ? `${workDir}/fixture.bin` : `/tmp/e2e-m2/${argv[0]}/fixture.bin`,
     uploadFile: null,
     downloadTo: null,
     bytes: null,
@@ -1975,6 +2827,9 @@ async function main() {
     console.error("M2:      --upload-file FILE | --bytes N --remote-path PATH --download-to FILE --chunk-size N");
     console.error("M3:      s12..s17 (docs/E2E_M3.md, work dir /tmp/e2e-m3/<id>): s13 --bytes 2097152,");
     console.error("         s16 --bytes 6291456; s14/s15/s16/s17 need podman + openssh-e2e");
+    console.error("M4:      s18..s27 (docs/E2E_M4.md, samples /tmp/e2e-m4/*.log podman-cp'd,");
+    console.error("         fixtures /tmp/e2e-m4/<id>): needs podman + openssh-e2e; every");
+    console.error("         baseline number comes from awk/sha256sum inside the container");
     process.exit(2);
   }
   const options = parseArgs(argv);
@@ -2039,7 +2894,12 @@ async function main() {
   process.exit(verdict);
 }
 
-main().catch((error) => {
-  console.error(`driver error: ${error.message}`);
-  process.exit(1);
-});
+// Importing the module (smoke tests of the baseline generators) must not
+// launch the CLI; running AS the CLI must.
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main().catch((error) => {
+    console.error(`driver error: ${error.message}`);
+    process.exit(1);
+  });
+}
+export { awkBlockCounter, awkBlockLines, parseXmlTree, deepEqualJson };

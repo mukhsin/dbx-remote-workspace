@@ -1,0 +1,30 @@
+[s25] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s25] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (165ms)
+[s25]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s25] -> 2 connection/connect {"connection":{"id":"e2e-s25","name":"e2e s25","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s25] <- 2 connection/connect ok {"success":true} (2ms)
+[s25] -> 3 ssh/connect {"connectionId":"e2e-s25"}
+[s25] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s25","createdAt":1795698128,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s25","port":2222,"state":"connected","username":"e2e"} (156ms)
+[s25]    setup: podman exec created /tmp/e2e-m4/s25/app.log with l1/l2 (6 bytes)
+[s25] -> 4 logs/tail/start {"connectionId":"e2e-s25","file":"/tmp/e2e-m4/s25/app.log","lastN":10}
+[s25] <- 4 logs/tail/start ok {"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769"} (8ms)
+[s25] <- event logs/tail/event {"fromLine":1,"size":6,"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769","toLine":2,"type":"reset"}
+[s25] <- binary logs/tail/e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769 offset=0 bytes=3 line="l1"
+[s25] <- binary logs/tail/e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769 offset=3 bytes=3 line="l2"
+[s25] <- event logs/tail/event {"size":6,"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769","type":"eof"}
+[s25]    setup (a): podman exec dd same-size rewrite (6 bytes -> 6 bytes, different content)
+[s25] <- event logs/tail/event {"mtime":1795698132,"size":6,"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769","type":"rotated"}
+[s25] <- binary logs/tail/e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769 offset=0 bytes=3 line="X9"
+[s25] <- binary logs/tail/e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769 offset=3 bytes=3 line="Y8"
+[s25] <- event logs/tail/event {"size":6,"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769","type":"eof"}
+[s25]    evidence: (a) same-size truncate -> rotated event, stream restarted at offset 0, X9/Y8 complete
+[s25]    setup (b): podman exec mv rotation + fresh file
+[s25] <- event logs/tail/event {"mtime":1795698136,"size":3,"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769","type":"rotated"}
+[s25] <- binary logs/tail/e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769 offset=0 bytes=3 line="n1"
+[s25] <- event logs/tail/event {"size":3,"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769","type":"eof"}
+[s25]    evidence: (b) mv rotate -> rotated event, stream restarted at offset 0, n1 complete
+[s25]    evidence: full line sequence ["l1","l2","X9","Y8","n1"], 3 rotation segments, 0 error events
+[s25] -> 5 logs/tail/stop {"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769"}
+[s25] <- 5 logs/tail/stop ok {"success":true} (1ms)
+[s25]    cleanup: podman exec rm -rf /tmp/e2e-m4/s25
+[s25] RESULT s25 PASS — rotasi ok: same-size truncate + mv rotate terdeteksi, stream lanjut dari offset 0, urutan 5 baris lengkap tanpa duplikat

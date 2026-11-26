@@ -1,0 +1,64 @@
+[s21] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s21] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (137ms)
+[s21]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s21] -> 2 connection/connect {"connection":{"id":"e2e-s21","name":"e2e s21","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s21] <- 2 connection/connect ok {"success":true} (2ms)
+[s21] -> 3 ssh/connect {"connectionId":"e2e-s21"}
+[s21] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s21","createdAt":1795698108,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s21","port":2222,"state":"connected","username":"e2e"} (185ms)
+[s21] -> 4 sftp/delete {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21","recursive":true}
+[s21] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (16ms)
+[s21]    pre-clean: /tmp/e2e-m4/s21 absent (SFTP operation failed: No such file: No such file)
+[s21] -> 5 sftp/mkdir {"connectionId":"e2e-s21","path":"/tmp"}
+[s21] <- 5 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s21] -> 6 sftp/stat {"connectionId":"e2e-s21","path":"/tmp"}
+[s21] <- 6 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795696256,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (3ms)
+[s21]    mkdir /tmp: already exists
+[s21] -> 7 sftp/mkdir {"connectionId":"e2e-s21","path":"/tmp/e2e-m4"}
+[s21] <- 7 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (4ms)
+[s21] -> 8 sftp/stat {"connectionId":"e2e-s21","path":"/tmp/e2e-m4"}
+[s21] <- 8 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795697919,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m4","size":4096} (4ms)
+[s21]    mkdir /tmp/e2e-m4: already exists
+[s21] -> 9 sftp/mkdir {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21"}
+[s21] <- 9 sftp/mkdir ok {"success":true} (4ms)
+[s21] -> 10 sftp/write {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21/app-json.log","dataBase64":"eyJ0aW1lc3RhbXAiOiIyMDI2LTExLTIwVDE1OjA1OjEzWiIsImxldmVsIjoiRVJST1IiLCJtZXNzYWdlIjoiY2FjaGUgbWlzcyIsImR1ck1zIjo0MiwiZGV0YWlsIjp7InJlcXVlc3QiOnsiaWQiOiJyZXEtMSJ9LCJ1c2VyIjp7ImlkIjoidS05IiwibmFtZSI6ImFkYSJ9fX0KeyJ0cyI6IjIwMjYtMTEtMjBUMTU6MDU6MTRaIiwibGV2ZWwiOiJJTkZPIiwibWVzc2FnZSI6ImNhY2hlIHdhcm0iLCJkdXJNcyI6NywiZGV0YWlsIjp7InJlcXVlc3QiOnsiaWQiOiJyZXEtMiJ9LCJ1c2VyIjp7ImlkIjoidS05IiwibmFtZSI6ImFkYSJ9fX0KeyJ0aW1lc3RhbXAiOiIyMDI2LTExLTIwVDE1OjA1OjE1WiIsImxldmVsIjoiV0FSTiIsIm1lc3NhZ2UiOiJldmljdCBzbG93IiwiZHVyTXMiOjEyMCwiZGV0YWlsIjp7InJlcXVlc3QiOnsiaWQiOiJyZXEtMyJ9LCJ1c2VyIjp7ImlkIjoidS04IiwibmFtZSI6ImJvYiJ9fX0KeyJ0cyI6IjIwMjYtMTEtMjBUMTU6MDU6MTZaIiwibGV2ZWwiOiJFUlJPUiIsIm1lc3NhZ2UiOiJ0aW1lb3V0IiwiZHVyTXMiOjkwMCwiZGV0YWlsIjp7InJlcXVlc3QiOnsiaWQiOiJyZXEtNCJ9LCJ1c2VyIjp7ImlkIjoidS04IiwibmFtZSI6ImJvYiJ9fX0KeyJ0aW1lc3RhbXAiOiIyMDI2LTExLTIwVDE1OjA1OjE3WiIsImxldmVsIjoiSU5GTyIsIm1lc3NhZ2UiOiJjYWNoZSBoaXQiLCJkdXJNcyI6MiwiZGV0YWlsIjp7InJlcXVlc3QiOnsiaWQiOiJyZXEtNSJ9LCJ1c2VyIjp7ImlkIjoidS03IiwibmFtZSI6ImN5In19fQp7InRzIjoiMjAyNi0xMS0yMFQxNTowNToxOFoiLCJsZXZlbCI6IkRFQlVHIiwibWVzc2FnZSI6Im1ldHJpY3MiLCJkdXJNcyI6MSwiZGV0YWlsIjp7InJlcXVlc3QiOnsiaWQiOiJyZXEtNiJ9LCJ1c2VyIjp7ImlkIjoidS03IiwibmFtZSI6ImN5In19fQo="}
+[s21] <- 10 sftp/write ok {"success":true} (33ms)
+[s21]    fixture: sftp/write /tmp/e2e-m4/s21/app-json.log (902B text)
+[s21] -> 11 logs/open {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/app-json.log"}
+[s21] <- 11 logs/open ok {"continuationLines":0,"entries":6,"parser":"json"} (27ms)
+[s21] -> 12 logs/search {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/app-json.log","filter":{},"page":1,"pageSize":200,"sort":"asc"}
+[s21] <- 12 logs/search ok {total:6 page:1 pageSize:200 truncated:false entries:6 parser:json} (2ms)
+[s21]    evidence: 6 entries with extracted ts/level/message
+[s21] -> 13 logs/search {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/app-json.log","filter":{"keyword":"detail.request.id"},"page":1,"pageSize":200,"sort":"asc"}
+[s21] <- 13 logs/search ok {total:6 page:1 pageSize:200 truncated:false entries:6 parser:json} (2ms)
+[s21] -> 14 logs/search {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/app-json.log","filter":{"keyword":"detail.request.missing"},"page":1,"pageSize":200,"sort":"asc"}
+[s21] <- 14 logs/search ok {total:0 page:1 pageSize:200 truncated:false entries:0 parser:json} (1ms)
+[s21] -> 15 logs/search {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/app-json.log","filter":{"keyword":"req-3"},"page":1,"pageSize":200,"sort":"asc"}
+[s21] <- 15 logs/search ok {total:1 page:1 pageSize:200 truncated:false entries:1 parser:json} (2ms)
+[s21]    evidence: flatten keyword detail.request.id -> 6, absent key -> 0, nested value req-3 -> 1 (entry no=3)
+[s21] -> 16 sftp/mkdir {"connectionId":"e2e-s21","path":"/tmp"}
+[s21] <- 16 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s21] -> 17 sftp/stat {"connectionId":"e2e-s21","path":"/tmp"}
+[s21] <- 17 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795696256,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (4ms)
+[s21]    mkdir /tmp: already exists
+[s21] -> 18 sftp/mkdir {"connectionId":"e2e-s21","path":"/tmp/e2e-m4"}
+[s21] <- 18 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s21] -> 19 sftp/stat {"connectionId":"e2e-s21","path":"/tmp/e2e-m4"}
+[s21] <- 19 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795698108,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m4","size":4096} (3ms)
+[s21]    mkdir /tmp/e2e-m4: already exists
+[s21] -> 20 sftp/mkdir {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21"}
+[s21] <- 20 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s21] -> 21 sftp/stat {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21"}
+[s21] <- 21 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795698108,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m4/s21","size":4096} (4ms)
+[s21]    mkdir /tmp/e2e-m4/s21: already exists
+[s21] -> 22 sftp/write {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21/payload-json.log","dataBase64":"MjAyNi0xMS0yMCAxNTowNjowMCwwMDEgSU5GTyBjb20uYXBwLkdhdGV3YXkgKEdhdGV3YXkuamF2YTo0MikgLSBSZXF1ZXN0IE1lc3NhZ2U9eyJpZCI6Imd3LTEiLCJib2R5Ijp7Iml0ZW1zIjpbMSwyXSwibm90ZSI6Im9rIn0sIm1ldGEiOnsidHJhY2UiOiJ0LTkifX0KMjAyNi0xMS0yMCAxNTowNjowMCwwMDIgSU5GTyBjb20uYXBwLkdhdGV3YXkgKEdhdGV3YXkuamF2YTo0MykgLSBSZXF1ZXN0IE1lc3NhZ2U9eyJpZCI6Imd3LTIiLCJib2R5Ijp7Iml0ZW1zIjpbM10sIm5vdGUiOiJsYXRlIn0sIm1ldGEiOnsidHJhY2UiOiJ0LTgifX0KMjAyNi0xMS0yMCAxNTowNjowMCwwMDMgSU5GTyBjb20uYXBwLkdhdGV3YXkgKEdhdGV3YXkuamF2YTo0NCkgLSBSZXF1ZXN0IE1lc3NhZ2U9eyJpZCI6Imd3LTMiLCJib2R5Ijp7Iml0ZW1zIjpbXSwibm90ZSI6ImVtcHR5In0sIm1ldGEiOnsidHJhY2UiOiJ0LTcifX0K"}
+[s21] <- 22 sftp/write ok {"success":true} (36ms)
+[s21]    fixture: sftp/write /tmp/e2e-m4/s21/payload-json.log (459B text)
+[s21] -> 23 logs/open {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/payload-json.log"}
+[s21] <- 23 logs/open ok {"continuationLines":0,"entries":3,"parser":"log4j"} (8ms)
+[s21] -> 24 logs/search {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/payload-json.log","filter":{},"page":1,"pageSize":200,"sort":"asc"}
+[s21] <- 24 logs/search ok {total:3 page:1 pageSize:200 truncated:false entries:3 parser:log4j} (2ms)
+[s21]    evidence: 3 payloads extracted, formatted re-parses deep-equal, formatter rebuilt (not copied)
+[s21] -> 25 sftp/delete {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21","recursive":true}
+[s21] <- 25 sftp/delete ok {"success":true} (16ms)
+[s21] cleanup: /tmp/e2e-m4/s21 deleted (17ms)
+[s21] RESULT s21 PASS — JSON ok: json lines flatten (key 6/absent 0/value 1), payload formatted re-parse = struktur sama

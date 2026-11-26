@@ -1,0 +1,46 @@
+[s23] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s23] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (160ms)
+[s23]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s23] -> 2 connection/connect {"connection":{"id":"e2e-s23","name":"e2e s23","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s23] <- 2 connection/connect ok {"success":true} (1ms)
+[s23] -> 3 ssh/connect {"connectionId":"e2e-s23"}
+[s23] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s23","createdAt":1795698110,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s23","port":2222,"state":"connected","username":"e2e"} (178ms)
+[s23] -> 4 sftp/delete {"connectionId":"e2e-s23","path":"/tmp/e2e-m4/s23","recursive":true}
+[s23] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (10ms)
+[s23]    pre-clean: /tmp/e2e-m4/s23 absent (SFTP operation failed: No such file: No such file)
+[s23] -> 5 sftp/mkdir {"connectionId":"e2e-s23","path":"/tmp"}
+[s23] <- 5 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s23] -> 6 sftp/stat {"connectionId":"e2e-s23","path":"/tmp"}
+[s23] <- 6 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795696256,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (3ms)
+[s23]    mkdir /tmp: already exists
+[s23] -> 7 sftp/mkdir {"connectionId":"e2e-s23","path":"/tmp/e2e-m4"}
+[s23] <- 7 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s23] -> 8 sftp/stat {"connectionId":"e2e-s23","path":"/tmp/e2e-m4"}
+[s23] <- 8 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795698109,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m4","size":4096} (3ms)
+[s23]    mkdir /tmp/e2e-m4: already exists
+[s23] -> 9 sftp/mkdir {"connectionId":"e2e-s23","path":"/tmp/e2e-m4/s23"}
+[s23] <- 9 sftp/mkdir ok {"success":true} (3ms)
+[s23] -> 10 sftp/write {"connectionId":"e2e-s23","path":"/tmp/e2e-m4/s23/svc.log","dataBase64":"WzIwMjYtMTEtMjBUMTU6MDA6MDBaXVtXQVJOXVtzdmM9YXV0aF1bdXNlcj11LTddIHRva2VuIGV4cGlyZWQgZm9yIHUtNwpbMjAyNi0xMS0yMFQxNTowMDowNVpdW0VSUk9SXVtzdmM9ZGJdW3VzZXI9dS04XSBjb25uZWN0aW9uIHJlZnVzZWQKWzIwMjYtMTEtMjBUMTU6MDA6MDlaXVtJTkZPXVtzdmM9YXV0aF1bdXNlcj11LTddIHJldHJ5IG9rCg=="}
+[s23] <- 10 sftp/write ok {"success":true} (33ms)
+[s23]    fixture: sftp/write /tmp/e2e-m4/s23/svc.log (196B text)
+[s23] -> 11 logs/open {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/s23/svc.log","parser":"custom","customPattern":"^\\[(?<timestamp>[^]]+)\\]\\[(?<level>[A-Z]+)\\]\\[svc=(?<service>[a-z]+)\\]\\[user=(?<user>[^]]+)\\] (?<message>.*)$"}
+[s23] <- 11 logs/open ok {"continuationLines":0,"entries":3,"parser":"custom"} (10ms)
+[s23] -> 12 logs/search {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/s23/svc.log","filter":{},"page":1,"pageSize":200,"sort":"asc"}
+[s23] <- 12 logs/search ok {total:3 page:1 pageSize:200 truncated:false entries:3 parser:custom} (2ms)
+[s23]    evidence: generator baseline maps ts/level/message for 3 entries
+[s23] -> 13 logs/search {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/s23/svc.log","filter":{"keyword":"service"},"page":1,"pageSize":200,"sort":"asc"}
+[s23] <- 13 logs/search ok {total:3 page:1 pageSize:200 truncated:false entries:3 parser:custom} (1ms)
+[s23] -> 14 logs/search {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/s23/svc.log","filter":{"keyword":"u-8"},"page":1,"pageSize":200,"sort":"asc"}
+[s23] <- 14 logs/search ok {total:1 page:1 pageSize:200 truncated:false entries:1 parser:custom} (1ms)
+[s23] -> 15 logs/search {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/s23/svc.log","filter":{"level":"WARN"},"page":1,"pageSize":200,"sort":"asc"}
+[s23] <- 15 logs/search ok {total:1 page:1 pageSize:200 truncated:false entries:1 parser:custom} (1ms)
+[s23]    evidence: fields keyword 'service' -> 3, value 'u-8' -> 1 (level ERROR), level WARN -> 1
+[s23] -> 16 logs/open {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/s23/svc.log","customPattern":"^\\[(?<timestamp>[^]]+)\\]\\[(?<level>[A-Z]+)\\]\\[svc=(?<service>[a-z]+)\\]\\[user=(?<user>[^]]+)\\] (?<message>.*)$"}
+[s23] <- 16 logs/open ok {"continuationLines":0,"entries":3,"parser":"custom"} (2ms)
+[s23] -> 17 logs/open {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/hostlogic.log","customPattern":"^\\[(?<timestamp>[^]]+)\\]\\[(?<level>[A-Z]+)\\]\\[svc=(?<service>[a-z]+)\\]\\[user=(?<user>[^]]+)\\] (?<message>.*)$"}
+[s23] <- 17 logs/open ok {"continuationLines":27990,"entries":7513,"parser":"log4j"} (1062ms)
+[s23]    evidence: auto-detect with customPattern -> custom on svc.log; -> log4j (7513) on hostlogic.log
+[s23] -> 18 sftp/delete {"connectionId":"e2e-s23","path":"/tmp/e2e-m4/s23","recursive":true}
+[s23] <- 18 sftp/delete ok {"success":true} (11ms)
+[s23] cleanup: /tmp/e2e-m4/s23 deleted (12ms)
+[s23] RESULT s23 PASS — custom parser ok: named groups terpetakan (baseline generator), ikut rantai auto-detect tanpa menggeser Log4j

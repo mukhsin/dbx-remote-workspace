@@ -1,0 +1,40 @@
+[s27] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s27] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (234ms)
+[s27]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s27] -> 2 connection/connect {"connection":{"id":"e2e-s27","name":"e2e s27","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s27] <- 2 connection/connect ok {"success":true} (5ms)
+[s27] -> 3 ssh/connect {"connectionId":"e2e-s27"}
+[s27] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s27","createdAt":1795698146,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s27","port":2222,"state":"connected","username":"e2e"} (217ms)
+[s27] -> 4 logs/read {"connectionId":"e2e-s27","file":"/tmp/e2e-m4/no-such.log","offset":0}
+[s27] <- 4 logs/read ERROR SFTP stat failed: No such file: No such file (9ms)
+[s27]    evidence: logs/read missing file -> -32000: SFTP stat failed: No such file: No such file
+[s27] -> 5 logs/search {"connectionId":"e2e-s27","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"([unclosed"},"page":1,"pageSize":10}
+[s27] <- 5 logs/search ERROR invalid regular expression: regex parse error:
+    ([unclosed
+     ^
+error: unclosed character class (1ms)
+[s27]    evidence: logs/search invalid regex -> -32602: invalid regular expression: regex parse error:
+    ([unclosed
+     ^
+error: unclosed character class
+[s27] -> 6 logs/tail/start {"connectionId":"e2e-s27","file":"/tmp/e2e-m4/no-such.log"}
+[s27] <- 6 logs/tail/start ERROR SFTP stat failed: No such file: No such file (3ms)
+[s27]    evidence: logs/tail/start missing file -> -32000: SFTP stat failed: No such file: No such file (synchronous, no dead streamId)
+[s27] -> 7 logs/open {"connectionId":"e2e-s27","file":"/tmp/e2e-m4/hostlogic.log","parser":"custom"}
+[s27] <- 7 logs/open ERROR parser "custom" requires customPattern (1ms)
+[s27]    evidence: logs/open parser=custom without customPattern -> -32602: parser "custom" requires customPattern
+[s27] -> 8 logs/search {"connectionId":"e2e-s27","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERR"},"page":1,"pageSize":10}
+[s27] <- 8 logs/search ERROR Unknown log level: ERR (0ms)
+[s27]    evidence: logs/search level 'ERR' -> -32602: Unknown log level: ERR
+[s27] -> 9 ping {"probe":"alive"}
+[s27] <- 9 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s27] -> 10 ping {"probe":"alive"}
+[s27] <- 10 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s27] -> 11 ping {"probe":"alive"}
+[s27] <- 11 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s27] -> 12 ping {"probe":"alive"}
+[s27] <- 12 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s27] -> 13 ping {"probe":"alive"}
+[s27] <- 13 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s27]    evidence: ping hidup setelah 5 negatif
+[s27] RESULT s27 PASS — negatif ok: read missing=-32000,search badregex=-32602,tail missing=-32000,open custom-nopattern=-32602,search level-ERR=-32602; error bersih tiap kasus, ping hidup

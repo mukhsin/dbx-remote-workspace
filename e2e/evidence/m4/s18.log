@@ -1,0 +1,44 @@
+[s18] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s18] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (77ms)
+[s18]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s18] -> 2 connection/connect {"connection":{"id":"e2e-s18","name":"e2e s18","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s18] <- 2 connection/connect ok {"success":true} (1ms)
+[s18] -> 3 ssh/connect {"connectionId":"e2e-s18"}
+[s18] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s18","createdAt":1795698077,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s18","port":2222,"state":"connected","username":"e2e"} (147ms)
+[s18]    baseline: podman exec wc -l -c /tmp/e2e-m4/hostlogic.log -> lines=35503 bytes=4371096; sha256sum -> 066faceebc921942d3b57a625f646d6ff39f28e6fb9e5cb824f6ceaf8200a5de
+[s18] -> 4 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":0,"maxBytes":262144}
+[s18] <- 4 logs/read ok {nextOffset:262144 fileSize:4371096 truncated:true dataBytes:262144} (56ms)
+[s18] -> 5 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":262144,"maxBytes":262144}
+[s18] <- 5 logs/read ok {nextOffset:524288 fileSize:4371096 truncated:true dataBytes:262144} (267ms)
+[s18] -> 6 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":524288,"maxBytes":262144}
+[s18] <- 6 logs/read ok {nextOffset:786432 fileSize:4371096 truncated:true dataBytes:262144} (187ms)
+[s18] -> 7 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":786432,"maxBytes":262144}
+[s18] <- 7 logs/read ok {nextOffset:1048576 fileSize:4371096 truncated:true dataBytes:262144} (132ms)
+[s18] -> 8 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":1048576,"maxBytes":262144}
+[s18] <- 8 logs/read ok {nextOffset:1310720 fileSize:4371096 truncated:true dataBytes:262144} (132ms)
+[s18] -> 9 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":1310720,"maxBytes":262144}
+[s18] <- 9 logs/read ok {nextOffset:1572864 fileSize:4371096 truncated:true dataBytes:262144} (105ms)
+[s18] -> 10 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":1572864,"maxBytes":262144}
+[s18] <- 10 logs/read ok {nextOffset:1835008 fileSize:4371096 truncated:true dataBytes:262144} (163ms)
+[s18] -> 11 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":1835008,"maxBytes":262144}
+[s18] <- 11 logs/read ok {nextOffset:2097152 fileSize:4371096 truncated:true dataBytes:262144} (123ms)
+[s18] -> 12 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":2097152,"maxBytes":262144}
+[s18] <- 12 logs/read ok {nextOffset:2359296 fileSize:4371096 truncated:true dataBytes:262144} (113ms)
+[s18] -> 13 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":2359296,"maxBytes":262144}
+[s18] <- 13 logs/read ok {nextOffset:2621440 fileSize:4371096 truncated:true dataBytes:262144} (49ms)
+[s18] -> 14 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":2621440,"maxBytes":262144}
+[s18] <- 14 logs/read ok {nextOffset:2883584 fileSize:4371096 truncated:true dataBytes:262144} (126ms)
+[s18] -> 15 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":2883584,"maxBytes":262144}
+[s18] <- 15 logs/read ok {nextOffset:3145728 fileSize:4371096 truncated:true dataBytes:262144} (67ms)
+[s18] -> 16 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":3145728,"maxBytes":262144}
+[s18] <- 16 logs/read ok {nextOffset:3407872 fileSize:4371096 truncated:true dataBytes:262144} (100ms)
+[s18] -> 17 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":3407872,"maxBytes":262144}
+[s18] <- 17 logs/read ok {nextOffset:3670016 fileSize:4371096 truncated:true dataBytes:262144} (64ms)
+[s18] -> 18 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":3670016,"maxBytes":262144}
+[s18] <- 18 logs/read ok {nextOffset:3932160 fileSize:4371096 truncated:true dataBytes:262144} (92ms)
+[s18] -> 19 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":3932160,"maxBytes":262144}
+[s18] <- 19 logs/read ok {nextOffset:4194304 fileSize:4371096 truncated:true dataBytes:262144} (46ms)
+[s18] -> 20 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":4194304,"maxBytes":262144}
+[s18] <- 20 logs/read ok {nextOffset:4371096 fileSize:4371096 truncated:false dataBytes:176792} (62ms)
+[s18]    evidence: rpcs=17 sizes=262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,176792 unionBytes=4371096 unionSha256=066faceebc921942d3b57a625f646d6ff39f28e6fb9e5cb824f6ceaf8200a5de containerSha256=066faceebc921942d3b57a625f646d6ff39f28e6fb9e5cb824f6ceaf8200a5de
+[s18] RESULT s18 PASS — baca log besar ok: 17 chunk bounded, byte union sha256 = baseline container stat

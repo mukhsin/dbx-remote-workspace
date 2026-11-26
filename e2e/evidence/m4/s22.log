@@ -1,0 +1,35 @@
+[s22] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s22] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (112ms)
+[s22]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s22] -> 2 connection/connect {"connection":{"id":"e2e-s22","name":"e2e s22","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s22] <- 2 connection/connect ok {"success":true} (1ms)
+[s22] -> 3 ssh/connect {"connectionId":"e2e-s22"}
+[s22] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s22","createdAt":1795698109,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s22","port":2222,"state":"connected","username":"e2e"} (163ms)
+[s22] -> 4 sftp/delete {"connectionId":"e2e-s22","path":"/tmp/e2e-m4/s22","recursive":true}
+[s22] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (15ms)
+[s22]    pre-clean: /tmp/e2e-m4/s22 absent (SFTP operation failed: No such file: No such file)
+[s22] -> 5 sftp/mkdir {"connectionId":"e2e-s22","path":"/tmp"}
+[s22] <- 5 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s22] -> 6 sftp/stat {"connectionId":"e2e-s22","path":"/tmp"}
+[s22] <- 6 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795696256,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (2ms)
+[s22]    mkdir /tmp: already exists
+[s22] -> 7 sftp/mkdir {"connectionId":"e2e-s22","path":"/tmp/e2e-m4"}
+[s22] <- 7 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s22] -> 8 sftp/stat {"connectionId":"e2e-s22","path":"/tmp/e2e-m4"}
+[s22] <- 8 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795698108,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m4","size":4096} (2ms)
+[s22]    mkdir /tmp/e2e-m4: already exists
+[s22] -> 9 sftp/mkdir {"connectionId":"e2e-s22","path":"/tmp/e2e-m4/s22"}
+[s22] <- 9 sftp/mkdir ok {"success":true} (2ms)
+[s22] -> 10 sftp/write {"connectionId":"e2e-s22","path":"/tmp/e2e-m4/s22/xml.log","dataBase64":"MjAyNi0xMS0yMCAxNToxMDowMCwwMDAgSU5GTyBjb20uYXBwLlN2YyAoU3ZjLmphdmE6NykgLSByZXF1ZXN0ID08b3JkZXIgaWQ9IjEiPjxpdGVtIHNrdT0iQSIgcXR5PSIyIi8+PGl0ZW0gc2t1PSJCIiBxdHk9IjEiLz48L29yZGVyPgoyMDI2LTExLTIwIDE1OjEwOjAxLDAwMCBJTkZPIGNvbS5hcHAuU3ZjIChTdmMuamF2YTo4KSAtIHJlc3BvbnNlID0KPG9yZGVyIGlkPSIxIj4KICAgIDxpdGVtIHNrdT0iQSIgcXR5PSIyIi8+CiAgICA8aXRlbSBza3U9IkIiIHF0eT0iMSIvPgo8L29yZGVyPgo="}
+[s22] <- 10 sftp/write ok {"success":true} (33ms)
+[s22]    fixture: sftp/write /tmp/e2e-m4/s22/xml.log (281B text)
+[s22] -> 11 logs/open {"connectionId":"e2e-s22","file":"/tmp/e2e-m4/s22/xml.log"}
+[s22] <- 11 logs/open ok {"continuationLines":4,"entries":2,"parser":"log4j"} (20ms)
+[s22] -> 12 logs/search {"connectionId":"e2e-s22","file":"/tmp/e2e-m4/s22/xml.log","filter":{},"page":1,"pageSize":200,"sort":"asc"}
+[s22] <- 12 logs/search ok {total:2 page:1 pageSize:200 truncated:false entries:2 parser:log4j} (0ms)
+[s22]    evidence: indentation check over 4 formatted lines: 2 spaces per depth, balanced
+[s22]    evidence: compact+pretty payloads converge (4 lines, canonical), indentation consistent from structure
+[s22] -> 13 sftp/delete {"connectionId":"e2e-s22","path":"/tmp/e2e-m4/s22","recursive":true}
+[s22] <- 13 sftp/delete ok {"success":true} (11ms)
+[s22] cleanup: /tmp/e2e-m4/s22 deleted (11ms)
+[s22] RESULT s22 PASS — XML ok: compact + pretty terekstrak, formatter menghasilkan indentasi konsisten dari struktur

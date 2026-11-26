@@ -1,0 +1,154 @@
+[s20] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s20] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (113ms)
+[s20]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s20] -> 2 connection/connect {"connection":{"id":"e2e-s20","name":"e2e s20","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s20] <- 2 connection/connect ok {"success":true} (1ms)
+[s20] -> 3 ssh/connect {"connectionId":"e2e-s20"}
+[s20] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s20","createdAt":1795698090,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s20","port":2222,"state":"connected","username":"e2e"} (168ms)
+[s20]    baseline level=ERROR: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (1)) n++ } text = $0; keep1 = ($3 == "ERROR"); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (1)) n++ } print n + 0 }' -> 6995
+[s20] -> 4 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":1,"pageSize":200,"sort":"asc"}
+[s20] <- 4 logs/search ok {total:6995 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (840ms)
+[s20] -> 5 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":2,"pageSize":200,"sort":"asc"}
+[s20] <- 5 logs/search ok {total:6995 page:2 pageSize:200 truncated:false entries:200 parser:log4j} (17ms)
+[s20] -> 6 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":3,"pageSize":200,"sort":"asc"}
+[s20] <- 6 logs/search ok {total:6995 page:3 pageSize:200 truncated:false entries:200 parser:log4j} (17ms)
+[s20] -> 7 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":4,"pageSize":200,"sort":"asc"}
+[s20] <- 7 logs/search ok {total:6995 page:4 pageSize:200 truncated:false entries:200 parser:log4j} (18ms)
+[s20] -> 8 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":5,"pageSize":200,"sort":"asc"}
+[s20] <- 8 logs/search ok {total:6995 page:5 pageSize:200 truncated:false entries:200 parser:log4j} (12ms)
+[s20] -> 9 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":6,"pageSize":200,"sort":"asc"}
+[s20] <- 9 logs/search ok {total:6995 page:6 pageSize:200 truncated:false entries:200 parser:log4j} (16ms)
+[s20] -> 10 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":7,"pageSize":200,"sort":"asc"}
+[s20] <- 10 logs/search ok {total:6995 page:7 pageSize:200 truncated:false entries:200 parser:log4j} (14ms)
+[s20] -> 11 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":8,"pageSize":200,"sort":"asc"}
+[s20] <- 11 logs/search ok {total:6995 page:8 pageSize:200 truncated:false entries:200 parser:log4j} (15ms)
+[s20] -> 12 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":9,"pageSize":200,"sort":"asc"}
+[s20] <- 12 logs/search ok {total:6995 page:9 pageSize:200 truncated:false entries:200 parser:log4j} (17ms)
+[s20] -> 13 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":10,"pageSize":200,"sort":"asc"}
+[s20] <- 13 logs/search ok {total:6995 page:10 pageSize:200 truncated:false entries:200 parser:log4j} (13ms)
+[s20] -> 14 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":11,"pageSize":200,"sort":"asc"}
+[s20] <- 14 logs/search ok {total:6995 page:11 pageSize:200 truncated:false entries:200 parser:log4j} (14ms)
+[s20] -> 15 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":12,"pageSize":200,"sort":"asc"}
+[s20] <- 15 logs/search ok {total:6995 page:12 pageSize:200 truncated:false entries:200 parser:log4j} (14ms)
+[s20] -> 16 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":13,"pageSize":200,"sort":"asc"}
+[s20] <- 16 logs/search ok {total:6995 page:13 pageSize:200 truncated:false entries:200 parser:log4j} (11ms)
+[s20] -> 17 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":14,"pageSize":200,"sort":"asc"}
+[s20] <- 17 logs/search ok {total:6995 page:14 pageSize:200 truncated:false entries:200 parser:log4j} (4ms)
+[s20] -> 18 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":15,"pageSize":200,"sort":"asc"}
+[s20] <- 18 logs/search ok {total:6995 page:15 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 19 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":16,"pageSize":200,"sort":"asc"}
+[s20] <- 19 logs/search ok {total:6995 page:16 pageSize:200 truncated:false entries:200 parser:log4j} (6ms)
+[s20] -> 20 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":17,"pageSize":200,"sort":"asc"}
+[s20] <- 20 logs/search ok {total:6995 page:17 pageSize:200 truncated:false entries:200 parser:log4j} (7ms)
+[s20] -> 21 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":18,"pageSize":200,"sort":"asc"}
+[s20] <- 21 logs/search ok {total:6995 page:18 pageSize:200 truncated:false entries:200 parser:log4j} (4ms)
+[s20] -> 22 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":19,"pageSize":200,"sort":"asc"}
+[s20] <- 22 logs/search ok {total:6995 page:19 pageSize:200 truncated:false entries:200 parser:log4j} (11ms)
+[s20] -> 23 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":20,"pageSize":200,"sort":"asc"}
+[s20] <- 23 logs/search ok {total:6995 page:20 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 24 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":21,"pageSize":200,"sort":"asc"}
+[s20] <- 24 logs/search ok {total:6995 page:21 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 25 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":22,"pageSize":200,"sort":"asc"}
+[s20] <- 25 logs/search ok {total:6995 page:22 pageSize:200 truncated:false entries:200 parser:log4j} (4ms)
+[s20] -> 26 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":23,"pageSize":200,"sort":"asc"}
+[s20] <- 26 logs/search ok {total:6995 page:23 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 27 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":24,"pageSize":200,"sort":"asc"}
+[s20] <- 27 logs/search ok {total:6995 page:24 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 28 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":25,"pageSize":200,"sort":"asc"}
+[s20] <- 28 logs/search ok {total:6995 page:25 pageSize:200 truncated:false entries:200 parser:log4j} (6ms)
+[s20] -> 29 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":26,"pageSize":200,"sort":"asc"}
+[s20] <- 29 logs/search ok {total:6995 page:26 pageSize:200 truncated:false entries:200 parser:log4j} (6ms)
+[s20] -> 30 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":27,"pageSize":200,"sort":"asc"}
+[s20] <- 30 logs/search ok {total:6995 page:27 pageSize:200 truncated:false entries:200 parser:log4j} (6ms)
+[s20] -> 31 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":28,"pageSize":200,"sort":"asc"}
+[s20] <- 31 logs/search ok {total:6995 page:28 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 32 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":29,"pageSize":200,"sort":"asc"}
+[s20] <- 32 logs/search ok {total:6995 page:29 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 33 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":30,"pageSize":200,"sort":"asc"}
+[s20] <- 33 logs/search ok {total:6995 page:30 pageSize:200 truncated:false entries:200 parser:log4j} (8ms)
+[s20] -> 34 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":31,"pageSize":200,"sort":"asc"}
+[s20] <- 34 logs/search ok {total:6995 page:31 pageSize:200 truncated:false entries:200 parser:log4j} (4ms)
+[s20] -> 35 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":32,"pageSize":200,"sort":"asc"}
+[s20] <- 35 logs/search ok {total:6995 page:32 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 36 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":33,"pageSize":200,"sort":"asc"}
+[s20] <- 36 logs/search ok {total:6995 page:33 pageSize:200 truncated:false entries:200 parser:log4j} (8ms)
+[s20] -> 37 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":34,"pageSize":200,"sort":"asc"}
+[s20] <- 37 logs/search ok {total:6995 page:34 pageSize:200 truncated:false entries:200 parser:log4j} (6ms)
+[s20] -> 38 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":35,"pageSize":200,"sort":"asc"}
+[s20] <- 38 logs/search ok {total:6995 page:35 pageSize:200 truncated:false entries:195 parser:log4j} (9ms)
+[s20]    evidence: [level=ERROR] driver total=6995 pages=35 pageSize=200 = baseline 6995
+[s20]    baseline keyword 'transact toHostVO' (AND): podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (text ~ /transact/ && text ~ /toHostVO/)) n++ } text = $0; keep1 = (1); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (text ~ /transact/ && text ~ /toHostVO/)) n++ } print n + 0 }' -> 643
+[s20] -> 39 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"keyword":"transact toHostVO"},"page":1,"pageSize":200,"sort":"asc"}
+[s20] <- 39 logs/search ok {total:643 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (40ms)
+[s20] -> 40 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"keyword":"transact toHostVO"},"page":2,"pageSize":200,"sort":"asc"}
+[s20] <- 40 logs/search ok {total:643 page:2 pageSize:200 truncated:false entries:200 parser:log4j} (37ms)
+[s20] -> 41 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"keyword":"transact toHostVO"},"page":3,"pageSize":200,"sort":"asc"}
+[s20] <- 41 logs/search ok {total:643 page:3 pageSize:200 truncated:false entries:200 parser:log4j} (48ms)
+[s20] -> 42 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"keyword":"transact toHostVO"},"page":4,"pageSize":200,"sort":"asc"}
+[s20] <- 42 logs/search ok {total:643 page:4 pageSize:200 truncated:false entries:43 parser:log4j} (23ms)
+[s20]    evidence: [keyword 'transact toHostVO' (AND)] driver total=643 pages=4 pageSize=200 = baseline 643
+[s20]    baseline regex AdapterException: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (text ~ /AdapterException/)) n++ } text = $0; keep1 = (1); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (text ~ /AdapterException/)) n++ } print n + 0 }' -> 1355
+[s20] -> 43 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":1,"pageSize":200,"sort":"asc"}
+[s20] <- 43 logs/search ok {total:1355 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (42ms)
+[s20] -> 44 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":2,"pageSize":200,"sort":"asc"}
+[s20] <- 44 logs/search ok {total:1355 page:2 pageSize:200 truncated:false entries:200 parser:log4j} (40ms)
+[s20] -> 45 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":3,"pageSize":200,"sort":"asc"}
+[s20] <- 45 logs/search ok {total:1355 page:3 pageSize:200 truncated:false entries:200 parser:log4j} (37ms)
+[s20] -> 46 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":4,"pageSize":200,"sort":"asc"}
+[s20] <- 46 logs/search ok {total:1355 page:4 pageSize:200 truncated:false entries:200 parser:log4j} (36ms)
+[s20] -> 47 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":5,"pageSize":200,"sort":"asc"}
+[s20] <- 47 logs/search ok {total:1355 page:5 pageSize:200 truncated:false entries:200 parser:log4j} (40ms)
+[s20] -> 48 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":6,"pageSize":200,"sort":"asc"}
+[s20] <- 48 logs/search ok {total:1355 page:6 pageSize:200 truncated:false entries:200 parser:log4j} (38ms)
+[s20] -> 49 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":7,"pageSize":200,"sort":"asc"}
+[s20] <- 49 logs/search ok {total:1355 page:7 pageSize:200 truncated:false entries:155 parser:log4j} (41ms)
+[s20]    evidence: [regex AdapterException] driver total=1355 pages=7 pageSize=200 = baseline 1355
+[s20]    baseline time 15:05:00-15:06:59: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (1)) n++ } text = $0; keep1 = (substr($0, 12, 8) >= "15:05:00" && substr($0, 12, 8) <= "15:06:59"); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (1)) n++ } print n + 0 }' -> 23
+[s20] -> 50 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"timeFrom":"2026-11-20 15:05:00","timeTo":"2026-11-20 15:06:59"},"page":1,"pageSize":200,"sort":"asc"}
+[s20] <- 50 logs/search ok {total:23 page:1 pageSize:200 truncated:false entries:23 parser:log4j} (8ms)
+[s20]    evidence: [time 15:05:00-15:06:59] driver total=23 pages=1 pageSize=200 = baseline 23
+[s20]    evidence: time window per-entry check on 23 entries, bounds [15:05:00, 15:06:59]
+[s20]    baseline AND level=ERROR + regex: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (text ~ /AdapterException/)) n++ } text = $0; keep1 = ($3 == "ERROR"); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (text ~ /AdapterException/)) n++ } print n + 0 }' -> 1355
+[s20] -> 51 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":1,"pageSize":200,"sort":"asc"}
+[s20] <- 51 logs/search ok {total:1355 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (70ms)
+[s20] -> 52 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":2,"pageSize":200,"sort":"asc"}
+[s20] <- 52 logs/search ok {total:1355 page:2 pageSize:200 truncated:false entries:200 parser:log4j} (63ms)
+[s20] -> 53 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":3,"pageSize":200,"sort":"asc"}
+[s20] <- 53 logs/search ok {total:1355 page:3 pageSize:200 truncated:false entries:200 parser:log4j} (62ms)
+[s20] -> 54 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":4,"pageSize":200,"sort":"asc"}
+[s20] <- 54 logs/search ok {total:1355 page:4 pageSize:200 truncated:false entries:200 parser:log4j} (69ms)
+[s20] -> 55 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":5,"pageSize":200,"sort":"asc"}
+[s20] <- 55 logs/search ok {total:1355 page:5 pageSize:200 truncated:false entries:200 parser:log4j} (58ms)
+[s20] -> 56 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":6,"pageSize":200,"sort":"asc"}
+[s20] <- 56 logs/search ok {total:1355 page:6 pageSize:200 truncated:false entries:200 parser:log4j} (57ms)
+[s20] -> 57 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":7,"pageSize":200,"sort":"asc"}
+[s20] <- 57 logs/search ok {total:1355 page:7 pageSize:200 truncated:false entries:155 parser:log4j} (66ms)
+[s20]    evidence: [AND level=ERROR + regex] driver total=1355 pages=7 pageSize=200 = baseline 1355
+[s20]    baseline OR keyword + level=DEBUG: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 || (text ~ /transact/)) n++ } text = $0; keep1 = ($3 == "DEBUG"); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 || (text ~ /transact/)) n++ } print n + 0 }' -> 1845
+[s20] -> 58 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":1,"pageSize":200,"sort":"asc"}
+[s20] <- 58 logs/search ok {total:1845 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (95ms)
+[s20] -> 59 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":2,"pageSize":200,"sort":"asc"}
+[s20] <- 59 logs/search ok {total:1845 page:2 pageSize:200 truncated:false entries:200 parser:log4j} (97ms)
+[s20] -> 60 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":3,"pageSize":200,"sort":"asc"}
+[s20] <- 60 logs/search ok {total:1845 page:3 pageSize:200 truncated:false entries:200 parser:log4j} (99ms)
+[s20] -> 61 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":4,"pageSize":200,"sort":"asc"}
+[s20] <- 61 logs/search ok {total:1845 page:4 pageSize:200 truncated:false entries:200 parser:log4j} (97ms)
+[s20] -> 62 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":5,"pageSize":200,"sort":"asc"}
+[s20] <- 62 logs/search ok {total:1845 page:5 pageSize:200 truncated:false entries:200 parser:log4j} (53ms)
+[s20] -> 63 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":6,"pageSize":200,"sort":"asc"}
+[s20] <- 63 logs/search ok {total:1845 page:6 pageSize:200 truncated:false entries:200 parser:log4j} (44ms)
+[s20] -> 64 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":7,"pageSize":200,"sort":"asc"}
+[s20] <- 64 logs/search ok {total:1845 page:7 pageSize:200 truncated:false entries:200 parser:log4j} (55ms)
+[s20] -> 65 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":8,"pageSize":200,"sort":"asc"}
+[s20] <- 65 logs/search ok {total:1845 page:8 pageSize:200 truncated:false entries:200 parser:log4j} (120ms)
+[s20] -> 66 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":9,"pageSize":200,"sort":"asc"}
+[s20] <- 66 logs/search ok {total:1845 page:9 pageSize:200 truncated:false entries:200 parser:log4j} (87ms)
+[s20] -> 67 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":10,"pageSize":200,"sort":"asc"}
+[s20] <- 67 logs/search ok {total:1845 page:10 pageSize:200 truncated:false entries:45 parser:log4j} (60ms)
+[s20]    evidence: [OR keyword + level=DEBUG] driver total=1845 pages=10 pageSize=200 = baseline 1845
+[s20]    baseline blocks containing substring ERROR (anywhere): podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (text ~ /ERROR/)) n++ } text = $0; keep1 = (1); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (text ~ /ERROR/)) n++ } print n + 0 }' -> 6995
+[s20]    evidence: token-ERROR baseline=level=ERROR=6995 vs substring-ERROR baseline=6995 (equal on this sample; the structure proof is the boundary rejection below)
+[s20] -> 68 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERR"},"page":1,"pageSize":10}
+[s20] <- 68 logs/search ERROR Unknown log level: ERR (7ms)
+[s20]    evidence: level 'ERR' rejected -32602: Unknown log level: ERR
+[s20] RESULT s20 PASS — filter ok: level=ERROR=6995, keyword 'transact toHostVO' (AND)=643, regex AdapterException=1355, time 15:05:00-15:06:59=23, AND level=ERROR + regex=1355, OR keyword + level=DEBUG=1845; semua = baseline awk independen

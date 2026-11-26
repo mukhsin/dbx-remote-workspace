@@ -1,0 +1,28 @@
+[s19] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s19] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (99ms)
+[s19]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s19] -> 2 connection/connect {"connection":{"id":"e2e-s19","name":"e2e s19","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s19] <- 2 connection/connect ok {"success":true} (1ms)
+[s19] -> 3 ssh/connect {"connectionId":"e2e-s19"}
+[s19] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s19","createdAt":1795698084,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s19","port":2222,"state":"connected","username":"e2e"} (158ms)
+[s19]    baseline: podman exec wc -l -c /tmp/e2e-m4/hostlogic.log -> lines=35503 bytes=4371096; sha256sum -> 066faceebc921942d3b57a625f646d6ff39f28e6fb9e5cb824f6ceaf8200a5de
+[s19]    baseline timestamp-prefix entries: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (1)) n++ } text = $0; keep1 = (1); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (1)) n++ } print n + 0 }' -> 7513
+[s19] -> 4 logs/open {"connectionId":"e2e-s19","file":"/tmp/e2e-m4/hostlogic.log"}
+[s19] <- 4 logs/open ok {"continuationLines":27990,"entries":7513,"parser":"log4j"} (957ms)
+[s19]    evidence: hostlogic.log parser=log4j entries=7513 continuationLines=27990 (awk baseline 7513, wc -l 35503)
+[s19] -> 5 logs/search {"connectionId":"e2e-s19","file":"/tmp/e2e-m4/hostlogic.log","page":1,"pageSize":20}
+[s19] <- 5 logs/search ok {total:7513 page:1 pageSize:20 truncated:false entries:20 parser:log4j} (3ms)
+[s19] -> 6 logs/search {"connectionId":"e2e-s19","file":"/tmp/e2e-m4/hostlogic.log","page":1,"pageSize":200}
+[s19] <- 6 logs/search ok {total:7513 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (12ms)
+[s19]    evidence: entry no=1 rides 21 raw lines (timestamp-less lines join their entry)
+[s19]    baseline: podman exec wc -l -c /tmp/e2e-m4/sibs-profiler.log -> lines=1109 bytes=251234; sha256sum -> ecfccfb5f4c771a5202e0f1331c52779309b381302e406685a40ccf02a60bdde
+[s19]    baseline timestamp-prefix entries: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (1)) n++ } text = $0; keep1 = (1); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (1)) n++ } print n + 0 }' -> 592
+[s19] -> 7 logs/open {"connectionId":"e2e-s19","file":"/tmp/e2e-m4/sibs-profiler.log"}
+[s19] <- 7 logs/open ok {"continuationLines":517,"entries":592,"parser":"log4j"} (113ms)
+[s19]    evidence: sibs-profiler.log parser=log4j entries=592 continuationLines=517 (awk baseline 592, wc -l 1109)
+[s19] -> 8 logs/search {"connectionId":"e2e-s19","file":"/tmp/e2e-m4/sibs-profiler.log","page":1,"pageSize":20}
+[s19] <- 8 logs/search ok {total:592 page:1 pageSize:20 truncated:false entries:20 parser:log4j} (1ms)
+[s19] -> 9 logs/search {"connectionId":"e2e-s19","file":"/tmp/e2e-m4/sibs-profiler.log","page":1,"pageSize":200}
+[s19] <- 9 logs/search ok {total:592 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (8ms)
+[s19]    evidence: entry no=80 rides 126 raw lines (timestamp-less lines join their entry)
+[s19] RESULT s19 PASS — auto-detect ok: Log4j di kedua sampel, entri 7513/592, lanjutan 27990/517 = baseline awk

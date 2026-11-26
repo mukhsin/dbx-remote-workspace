@@ -1,0 +1,565 @@
+# E2E M4 evidence, 2026-11-26. Driver output per scenario (password redacted by the driver; logs/* responses logged shape-only so calibration sample bytes never reach git).
+# SSH server: podman container openssh-e2e (linuxserver/openssh-server, OpenSSH 10.3), published 127.0.0.1:2222 only. User e2e, password lane, provisioned fresh for this run with the corrected env: PASSWORD_ACCESS=true + USER_PASSWORD=<random>, USER_NAME=e2e, PUBLIC_KEY=<fresh ed25519 pub>. Both auth lanes verified before the sidecar ran: ssh-keyscan, key auth from Windows ssh, password auth via the container's own ssh client (SSH_ASKPASS_REQUIRE=force), /config/sshd/sshd_config PasswordAuthentication yes.
+# Calibration samples podman-cp'd from D:\Code\dbx-remote-workspace-refs\log-sample\ into /tmp/e2e-m4/ (never committed; deleted at cleanup): hostlogic.log 4371096B sha256=066faceebc921942d3b57a625f646d6ff39f28e6fb9e5cb824f6ceaf8200a5de, sibs-profiler.log 251234B sha256=ecfccfb5f4c771a5202e0f1331c52779309b381302e406685a40ccf02a60bdde. Baseline numbers come from podman exec awk/sha256sum/wc inside the container; the driver spawns podman.exe directly (no MSYS path rewrite).
+# Sidecar: backend/target/debug/dbx-plugin-dbx-remote-workspace.exe built at commit 1621ece (U1-U6); no backend changes during this run (cargo test 259 passed / 15 ignored after the run). Driver: e2e/driver.mjs this working tree (s18-s27 added). Per-scenario stdout: e2e/evidence/m4/<id>.log.
+# Note: /tmp/e2e-m4 was chown e2e:e2e after podman cp (the root-owned sample dir blocked the SFTP mkdir of scenario fixture dirs). Podman machine restarted once mid-run (WSL down); container state survived and env was re-verified.
+
+===== scenario s18 — RESULT s18 PASS — baca log besar ok: 17 chunk bounded, byte union sha256 = baseline container stat =====
+[s18] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s18] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (77ms)
+[s18]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s18] -> 2 connection/connect {"connection":{"id":"e2e-s18","name":"e2e s18","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s18] <- 2 connection/connect ok {"success":true} (1ms)
+[s18] -> 3 ssh/connect {"connectionId":"e2e-s18"}
+[s18] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s18","createdAt":1795698077,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s18","port":2222,"state":"connected","username":"e2e"} (147ms)
+[s18]    baseline: podman exec wc -l -c /tmp/e2e-m4/hostlogic.log -> lines=35503 bytes=4371096; sha256sum -> 066faceebc921942d3b57a625f646d6ff39f28e6fb9e5cb824f6ceaf8200a5de
+[s18] -> 4 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":0,"maxBytes":262144}
+[s18] <- 4 logs/read ok {nextOffset:262144 fileSize:4371096 truncated:true dataBytes:262144} (56ms)
+[s18] -> 5 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":262144,"maxBytes":262144}
+[s18] <- 5 logs/read ok {nextOffset:524288 fileSize:4371096 truncated:true dataBytes:262144} (267ms)
+[s18] -> 6 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":524288,"maxBytes":262144}
+[s18] <- 6 logs/read ok {nextOffset:786432 fileSize:4371096 truncated:true dataBytes:262144} (187ms)
+[s18] -> 7 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":786432,"maxBytes":262144}
+[s18] <- 7 logs/read ok {nextOffset:1048576 fileSize:4371096 truncated:true dataBytes:262144} (132ms)
+[s18] -> 8 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":1048576,"maxBytes":262144}
+[s18] <- 8 logs/read ok {nextOffset:1310720 fileSize:4371096 truncated:true dataBytes:262144} (132ms)
+[s18] -> 9 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":1310720,"maxBytes":262144}
+[s18] <- 9 logs/read ok {nextOffset:1572864 fileSize:4371096 truncated:true dataBytes:262144} (105ms)
+[s18] -> 10 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":1572864,"maxBytes":262144}
+[s18] <- 10 logs/read ok {nextOffset:1835008 fileSize:4371096 truncated:true dataBytes:262144} (163ms)
+[s18] -> 11 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":1835008,"maxBytes":262144}
+[s18] <- 11 logs/read ok {nextOffset:2097152 fileSize:4371096 truncated:true dataBytes:262144} (123ms)
+[s18] -> 12 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":2097152,"maxBytes":262144}
+[s18] <- 12 logs/read ok {nextOffset:2359296 fileSize:4371096 truncated:true dataBytes:262144} (113ms)
+[s18] -> 13 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":2359296,"maxBytes":262144}
+[s18] <- 13 logs/read ok {nextOffset:2621440 fileSize:4371096 truncated:true dataBytes:262144} (49ms)
+[s18] -> 14 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":2621440,"maxBytes":262144}
+[s18] <- 14 logs/read ok {nextOffset:2883584 fileSize:4371096 truncated:true dataBytes:262144} (126ms)
+[s18] -> 15 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":2883584,"maxBytes":262144}
+[s18] <- 15 logs/read ok {nextOffset:3145728 fileSize:4371096 truncated:true dataBytes:262144} (67ms)
+[s18] -> 16 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":3145728,"maxBytes":262144}
+[s18] <- 16 logs/read ok {nextOffset:3407872 fileSize:4371096 truncated:true dataBytes:262144} (100ms)
+[s18] -> 17 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":3407872,"maxBytes":262144}
+[s18] <- 17 logs/read ok {nextOffset:3670016 fileSize:4371096 truncated:true dataBytes:262144} (64ms)
+[s18] -> 18 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":3670016,"maxBytes":262144}
+[s18] <- 18 logs/read ok {nextOffset:3932160 fileSize:4371096 truncated:true dataBytes:262144} (92ms)
+[s18] -> 19 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":3932160,"maxBytes":262144}
+[s18] <- 19 logs/read ok {nextOffset:4194304 fileSize:4371096 truncated:true dataBytes:262144} (46ms)
+[s18] -> 20 logs/read {"connectionId":"e2e-s18","file":"/tmp/e2e-m4/hostlogic.log","offset":4194304,"maxBytes":262144}
+[s18] <- 20 logs/read ok {nextOffset:4371096 fileSize:4371096 truncated:false dataBytes:176792} (62ms)
+[s18]    evidence: rpcs=17 sizes=262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,262144,176792 unionBytes=4371096 unionSha256=066faceebc921942d3b57a625f646d6ff39f28e6fb9e5cb824f6ceaf8200a5de containerSha256=066faceebc921942d3b57a625f646d6ff39f28e6fb9e5cb824f6ceaf8200a5de
+[s18] RESULT s18 PASS — baca log besar ok: 17 chunk bounded, byte union sha256 = baseline container stat
+
+===== scenario s19 — RESULT s19 PASS — auto-detect ok: Log4j di kedua sampel, entri 7513/592, lanjutan 27990/517 = baseline awk =====
+[s19] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s19] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (99ms)
+[s19]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s19] -> 2 connection/connect {"connection":{"id":"e2e-s19","name":"e2e s19","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s19] <- 2 connection/connect ok {"success":true} (1ms)
+[s19] -> 3 ssh/connect {"connectionId":"e2e-s19"}
+[s19] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s19","createdAt":1795698084,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s19","port":2222,"state":"connected","username":"e2e"} (158ms)
+[s19]    baseline: podman exec wc -l -c /tmp/e2e-m4/hostlogic.log -> lines=35503 bytes=4371096; sha256sum -> 066faceebc921942d3b57a625f646d6ff39f28e6fb9e5cb824f6ceaf8200a5de
+[s19]    baseline timestamp-prefix entries: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (1)) n++ } text = $0; keep1 = (1); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (1)) n++ } print n + 0 }' -> 7513
+[s19] -> 4 logs/open {"connectionId":"e2e-s19","file":"/tmp/e2e-m4/hostlogic.log"}
+[s19] <- 4 logs/open ok {"continuationLines":27990,"entries":7513,"parser":"log4j"} (957ms)
+[s19]    evidence: hostlogic.log parser=log4j entries=7513 continuationLines=27990 (awk baseline 7513, wc -l 35503)
+[s19] -> 5 logs/search {"connectionId":"e2e-s19","file":"/tmp/e2e-m4/hostlogic.log","page":1,"pageSize":20}
+[s19] <- 5 logs/search ok {total:7513 page:1 pageSize:20 truncated:false entries:20 parser:log4j} (3ms)
+[s19] -> 6 logs/search {"connectionId":"e2e-s19","file":"/tmp/e2e-m4/hostlogic.log","page":1,"pageSize":200}
+[s19] <- 6 logs/search ok {total:7513 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (12ms)
+[s19]    evidence: entry no=1 rides 21 raw lines (timestamp-less lines join their entry)
+[s19]    baseline: podman exec wc -l -c /tmp/e2e-m4/sibs-profiler.log -> lines=1109 bytes=251234; sha256sum -> ecfccfb5f4c771a5202e0f1331c52779309b381302e406685a40ccf02a60bdde
+[s19]    baseline timestamp-prefix entries: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (1)) n++ } text = $0; keep1 = (1); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (1)) n++ } print n + 0 }' -> 592
+[s19] -> 7 logs/open {"connectionId":"e2e-s19","file":"/tmp/e2e-m4/sibs-profiler.log"}
+[s19] <- 7 logs/open ok {"continuationLines":517,"entries":592,"parser":"log4j"} (113ms)
+[s19]    evidence: sibs-profiler.log parser=log4j entries=592 continuationLines=517 (awk baseline 592, wc -l 1109)
+[s19] -> 8 logs/search {"connectionId":"e2e-s19","file":"/tmp/e2e-m4/sibs-profiler.log","page":1,"pageSize":20}
+[s19] <- 8 logs/search ok {total:592 page:1 pageSize:20 truncated:false entries:20 parser:log4j} (1ms)
+[s19] -> 9 logs/search {"connectionId":"e2e-s19","file":"/tmp/e2e-m4/sibs-profiler.log","page":1,"pageSize":200}
+[s19] <- 9 logs/search ok {total:592 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (8ms)
+[s19]    evidence: entry no=80 rides 126 raw lines (timestamp-less lines join their entry)
+[s19] RESULT s19 PASS — auto-detect ok: Log4j di kedua sampel, entri 7513/592, lanjutan 27990/517 = baseline awk
+
+===== scenario s20 — RESULT s20 PASS — filter ok: level=ERROR=6995, keyword 'transact toHostVO' (AND)=643, regex AdapterException=1355, tim =====
+[s20] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s20] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (113ms)
+[s20]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s20] -> 2 connection/connect {"connection":{"id":"e2e-s20","name":"e2e s20","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s20] <- 2 connection/connect ok {"success":true} (1ms)
+[s20] -> 3 ssh/connect {"connectionId":"e2e-s20"}
+[s20] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s20","createdAt":1795698090,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s20","port":2222,"state":"connected","username":"e2e"} (168ms)
+[s20]    baseline level=ERROR: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (1)) n++ } text = $0; keep1 = ($3 == "ERROR"); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (1)) n++ } print n + 0 }' -> 6995
+[s20] -> 4 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":1,"pageSize":200,"sort":"asc"}
+[s20] <- 4 logs/search ok {total:6995 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (840ms)
+[s20] -> 5 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":2,"pageSize":200,"sort":"asc"}
+[s20] <- 5 logs/search ok {total:6995 page:2 pageSize:200 truncated:false entries:200 parser:log4j} (17ms)
+[s20] -> 6 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":3,"pageSize":200,"sort":"asc"}
+[s20] <- 6 logs/search ok {total:6995 page:3 pageSize:200 truncated:false entries:200 parser:log4j} (17ms)
+[s20] -> 7 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":4,"pageSize":200,"sort":"asc"}
+[s20] <- 7 logs/search ok {total:6995 page:4 pageSize:200 truncated:false entries:200 parser:log4j} (18ms)
+[s20] -> 8 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":5,"pageSize":200,"sort":"asc"}
+[s20] <- 8 logs/search ok {total:6995 page:5 pageSize:200 truncated:false entries:200 parser:log4j} (12ms)
+[s20] -> 9 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":6,"pageSize":200,"sort":"asc"}
+[s20] <- 9 logs/search ok {total:6995 page:6 pageSize:200 truncated:false entries:200 parser:log4j} (16ms)
+[s20] -> 10 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":7,"pageSize":200,"sort":"asc"}
+[s20] <- 10 logs/search ok {total:6995 page:7 pageSize:200 truncated:false entries:200 parser:log4j} (14ms)
+[s20] -> 11 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":8,"pageSize":200,"sort":"asc"}
+[s20] <- 11 logs/search ok {total:6995 page:8 pageSize:200 truncated:false entries:200 parser:log4j} (15ms)
+[s20] -> 12 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":9,"pageSize":200,"sort":"asc"}
+[s20] <- 12 logs/search ok {total:6995 page:9 pageSize:200 truncated:false entries:200 parser:log4j} (17ms)
+[s20] -> 13 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":10,"pageSize":200,"sort":"asc"}
+[s20] <- 13 logs/search ok {total:6995 page:10 pageSize:200 truncated:false entries:200 parser:log4j} (13ms)
+[s20] -> 14 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":11,"pageSize":200,"sort":"asc"}
+[s20] <- 14 logs/search ok {total:6995 page:11 pageSize:200 truncated:false entries:200 parser:log4j} (14ms)
+[s20] -> 15 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":12,"pageSize":200,"sort":"asc"}
+[s20] <- 15 logs/search ok {total:6995 page:12 pageSize:200 truncated:false entries:200 parser:log4j} (14ms)
+[s20] -> 16 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":13,"pageSize":200,"sort":"asc"}
+[s20] <- 16 logs/search ok {total:6995 page:13 pageSize:200 truncated:false entries:200 parser:log4j} (11ms)
+[s20] -> 17 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":14,"pageSize":200,"sort":"asc"}
+[s20] <- 17 logs/search ok {total:6995 page:14 pageSize:200 truncated:false entries:200 parser:log4j} (4ms)
+[s20] -> 18 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":15,"pageSize":200,"sort":"asc"}
+[s20] <- 18 logs/search ok {total:6995 page:15 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 19 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":16,"pageSize":200,"sort":"asc"}
+[s20] <- 19 logs/search ok {total:6995 page:16 pageSize:200 truncated:false entries:200 parser:log4j} (6ms)
+[s20] -> 20 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":17,"pageSize":200,"sort":"asc"}
+[s20] <- 20 logs/search ok {total:6995 page:17 pageSize:200 truncated:false entries:200 parser:log4j} (7ms)
+[s20] -> 21 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":18,"pageSize":200,"sort":"asc"}
+[s20] <- 21 logs/search ok {total:6995 page:18 pageSize:200 truncated:false entries:200 parser:log4j} (4ms)
+[s20] -> 22 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":19,"pageSize":200,"sort":"asc"}
+[s20] <- 22 logs/search ok {total:6995 page:19 pageSize:200 truncated:false entries:200 parser:log4j} (11ms)
+[s20] -> 23 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":20,"pageSize":200,"sort":"asc"}
+[s20] <- 23 logs/search ok {total:6995 page:20 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 24 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":21,"pageSize":200,"sort":"asc"}
+[s20] <- 24 logs/search ok {total:6995 page:21 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 25 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":22,"pageSize":200,"sort":"asc"}
+[s20] <- 25 logs/search ok {total:6995 page:22 pageSize:200 truncated:false entries:200 parser:log4j} (4ms)
+[s20] -> 26 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":23,"pageSize":200,"sort":"asc"}
+[s20] <- 26 logs/search ok {total:6995 page:23 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 27 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":24,"pageSize":200,"sort":"asc"}
+[s20] <- 27 logs/search ok {total:6995 page:24 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 28 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":25,"pageSize":200,"sort":"asc"}
+[s20] <- 28 logs/search ok {total:6995 page:25 pageSize:200 truncated:false entries:200 parser:log4j} (6ms)
+[s20] -> 29 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":26,"pageSize":200,"sort":"asc"}
+[s20] <- 29 logs/search ok {total:6995 page:26 pageSize:200 truncated:false entries:200 parser:log4j} (6ms)
+[s20] -> 30 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":27,"pageSize":200,"sort":"asc"}
+[s20] <- 30 logs/search ok {total:6995 page:27 pageSize:200 truncated:false entries:200 parser:log4j} (6ms)
+[s20] -> 31 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":28,"pageSize":200,"sort":"asc"}
+[s20] <- 31 logs/search ok {total:6995 page:28 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 32 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":29,"pageSize":200,"sort":"asc"}
+[s20] <- 32 logs/search ok {total:6995 page:29 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 33 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":30,"pageSize":200,"sort":"asc"}
+[s20] <- 33 logs/search ok {total:6995 page:30 pageSize:200 truncated:false entries:200 parser:log4j} (8ms)
+[s20] -> 34 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":31,"pageSize":200,"sort":"asc"}
+[s20] <- 34 logs/search ok {total:6995 page:31 pageSize:200 truncated:false entries:200 parser:log4j} (4ms)
+[s20] -> 35 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":32,"pageSize":200,"sort":"asc"}
+[s20] <- 35 logs/search ok {total:6995 page:32 pageSize:200 truncated:false entries:200 parser:log4j} (5ms)
+[s20] -> 36 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":33,"pageSize":200,"sort":"asc"}
+[s20] <- 36 logs/search ok {total:6995 page:33 pageSize:200 truncated:false entries:200 parser:log4j} (8ms)
+[s20] -> 37 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":34,"pageSize":200,"sort":"asc"}
+[s20] <- 37 logs/search ok {total:6995 page:34 pageSize:200 truncated:false entries:200 parser:log4j} (6ms)
+[s20] -> 38 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"page":35,"pageSize":200,"sort":"asc"}
+[s20] <- 38 logs/search ok {total:6995 page:35 pageSize:200 truncated:false entries:195 parser:log4j} (9ms)
+[s20]    evidence: [level=ERROR] driver total=6995 pages=35 pageSize=200 = baseline 6995
+[s20]    baseline keyword 'transact toHostVO' (AND): podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (text ~ /transact/ && text ~ /toHostVO/)) n++ } text = $0; keep1 = (1); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (text ~ /transact/ && text ~ /toHostVO/)) n++ } print n + 0 }' -> 643
+[s20] -> 39 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"keyword":"transact toHostVO"},"page":1,"pageSize":200,"sort":"asc"}
+[s20] <- 39 logs/search ok {total:643 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (40ms)
+[s20] -> 40 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"keyword":"transact toHostVO"},"page":2,"pageSize":200,"sort":"asc"}
+[s20] <- 40 logs/search ok {total:643 page:2 pageSize:200 truncated:false entries:200 parser:log4j} (37ms)
+[s20] -> 41 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"keyword":"transact toHostVO"},"page":3,"pageSize":200,"sort":"asc"}
+[s20] <- 41 logs/search ok {total:643 page:3 pageSize:200 truncated:false entries:200 parser:log4j} (48ms)
+[s20] -> 42 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"keyword":"transact toHostVO"},"page":4,"pageSize":200,"sort":"asc"}
+[s20] <- 42 logs/search ok {total:643 page:4 pageSize:200 truncated:false entries:43 parser:log4j} (23ms)
+[s20]    evidence: [keyword 'transact toHostVO' (AND)] driver total=643 pages=4 pageSize=200 = baseline 643
+[s20]    baseline regex AdapterException: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (text ~ /AdapterException/)) n++ } text = $0; keep1 = (1); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (text ~ /AdapterException/)) n++ } print n + 0 }' -> 1355
+[s20] -> 43 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":1,"pageSize":200,"sort":"asc"}
+[s20] <- 43 logs/search ok {total:1355 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (42ms)
+[s20] -> 44 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":2,"pageSize":200,"sort":"asc"}
+[s20] <- 44 logs/search ok {total:1355 page:2 pageSize:200 truncated:false entries:200 parser:log4j} (40ms)
+[s20] -> 45 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":3,"pageSize":200,"sort":"asc"}
+[s20] <- 45 logs/search ok {total:1355 page:3 pageSize:200 truncated:false entries:200 parser:log4j} (37ms)
+[s20] -> 46 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":4,"pageSize":200,"sort":"asc"}
+[s20] <- 46 logs/search ok {total:1355 page:4 pageSize:200 truncated:false entries:200 parser:log4j} (36ms)
+[s20] -> 47 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":5,"pageSize":200,"sort":"asc"}
+[s20] <- 47 logs/search ok {total:1355 page:5 pageSize:200 truncated:false entries:200 parser:log4j} (40ms)
+[s20] -> 48 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":6,"pageSize":200,"sort":"asc"}
+[s20] <- 48 logs/search ok {total:1355 page:6 pageSize:200 truncated:false entries:200 parser:log4j} (38ms)
+[s20] -> 49 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"AdapterException"},"page":7,"pageSize":200,"sort":"asc"}
+[s20] <- 49 logs/search ok {total:1355 page:7 pageSize:200 truncated:false entries:155 parser:log4j} (41ms)
+[s20]    evidence: [regex AdapterException] driver total=1355 pages=7 pageSize=200 = baseline 1355
+[s20]    baseline time 15:05:00-15:06:59: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (1)) n++ } text = $0; keep1 = (substr($0, 12, 8) >= "15:05:00" && substr($0, 12, 8) <= "15:06:59"); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (1)) n++ } print n + 0 }' -> 23
+[s20] -> 50 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"timeFrom":"2026-11-20 15:05:00","timeTo":"2026-11-20 15:06:59"},"page":1,"pageSize":200,"sort":"asc"}
+[s20] <- 50 logs/search ok {total:23 page:1 pageSize:200 truncated:false entries:23 parser:log4j} (8ms)
+[s20]    evidence: [time 15:05:00-15:06:59] driver total=23 pages=1 pageSize=200 = baseline 23
+[s20]    evidence: time window per-entry check on 23 entries, bounds [15:05:00, 15:06:59]
+[s20]    baseline AND level=ERROR + regex: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (text ~ /AdapterException/)) n++ } text = $0; keep1 = ($3 == "ERROR"); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (text ~ /AdapterException/)) n++ } print n + 0 }' -> 1355
+[s20] -> 51 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":1,"pageSize":200,"sort":"asc"}
+[s20] <- 51 logs/search ok {total:1355 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (70ms)
+[s20] -> 52 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":2,"pageSize":200,"sort":"asc"}
+[s20] <- 52 logs/search ok {total:1355 page:2 pageSize:200 truncated:false entries:200 parser:log4j} (63ms)
+[s20] -> 53 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":3,"pageSize":200,"sort":"asc"}
+[s20] <- 53 logs/search ok {total:1355 page:3 pageSize:200 truncated:false entries:200 parser:log4j} (62ms)
+[s20] -> 54 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":4,"pageSize":200,"sort":"asc"}
+[s20] <- 54 logs/search ok {total:1355 page:4 pageSize:200 truncated:false entries:200 parser:log4j} (69ms)
+[s20] -> 55 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":5,"pageSize":200,"sort":"asc"}
+[s20] <- 55 logs/search ok {total:1355 page:5 pageSize:200 truncated:false entries:200 parser:log4j} (58ms)
+[s20] -> 56 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":6,"pageSize":200,"sort":"asc"}
+[s20] <- 56 logs/search ok {total:1355 page:6 pageSize:200 truncated:false entries:200 parser:log4j} (57ms)
+[s20] -> 57 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"and","level":"ERROR","regex":"AdapterException"},"page":7,"pageSize":200,"sort":"asc"}
+[s20] <- 57 logs/search ok {total:1355 page:7 pageSize:200 truncated:false entries:155 parser:log4j} (66ms)
+[s20]    evidence: [AND level=ERROR + regex] driver total=1355 pages=7 pageSize=200 = baseline 1355
+[s20]    baseline OR keyword + level=DEBUG: podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 || (text ~ /transact/)) n++ } text = $0; keep1 = ($3 == "DEBUG"); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 || (text ~ /transact/)) n++ } print n + 0 }' -> 1845
+[s20] -> 58 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":1,"pageSize":200,"sort":"asc"}
+[s20] <- 58 logs/search ok {total:1845 page:1 pageSize:200 truncated:false entries:200 parser:log4j} (95ms)
+[s20] -> 59 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":2,"pageSize":200,"sort":"asc"}
+[s20] <- 59 logs/search ok {total:1845 page:2 pageSize:200 truncated:false entries:200 parser:log4j} (97ms)
+[s20] -> 60 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":3,"pageSize":200,"sort":"asc"}
+[s20] <- 60 logs/search ok {total:1845 page:3 pageSize:200 truncated:false entries:200 parser:log4j} (99ms)
+[s20] -> 61 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":4,"pageSize":200,"sort":"asc"}
+[s20] <- 61 logs/search ok {total:1845 page:4 pageSize:200 truncated:false entries:200 parser:log4j} (97ms)
+[s20] -> 62 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":5,"pageSize":200,"sort":"asc"}
+[s20] <- 62 logs/search ok {total:1845 page:5 pageSize:200 truncated:false entries:200 parser:log4j} (53ms)
+[s20] -> 63 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":6,"pageSize":200,"sort":"asc"}
+[s20] <- 63 logs/search ok {total:1845 page:6 pageSize:200 truncated:false entries:200 parser:log4j} (44ms)
+[s20] -> 64 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":7,"pageSize":200,"sort":"asc"}
+[s20] <- 64 logs/search ok {total:1845 page:7 pageSize:200 truncated:false entries:200 parser:log4j} (55ms)
+[s20] -> 65 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":8,"pageSize":200,"sort":"asc"}
+[s20] <- 65 logs/search ok {total:1845 page:8 pageSize:200 truncated:false entries:200 parser:log4j} (120ms)
+[s20] -> 66 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":9,"pageSize":200,"sort":"asc"}
+[s20] <- 66 logs/search ok {total:1845 page:9 pageSize:200 truncated:false entries:200 parser:log4j} (87ms)
+[s20] -> 67 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"join":"or","keyword":"transact","level":"DEBUG"},"page":10,"pageSize":200,"sort":"asc"}
+[s20] <- 67 logs/search ok {total:1845 page:10 pageSize:200 truncated:false entries:45 parser:log4j} (60ms)
+[s20]    evidence: [OR keyword + level=DEBUG] driver total=1845 pages=10 pageSize=200 = baseline 1845
+[s20]    baseline blocks containing substring ERROR (anywhere): podman exec awk 'BEGIN { started = 0; n = 0 } $0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9],/ { if (started) { if (keep1 && (text ~ /ERROR/)) n++ } text = $0; keep1 = (1); started = 1; next } { if (started) text = text "\n" $0 } END { if (started) { if (keep1 && (text ~ /ERROR/)) n++ } print n + 0 }' -> 6995
+[s20]    evidence: token-ERROR baseline=level=ERROR=6995 vs substring-ERROR baseline=6995 (equal on this sample; the structure proof is the boundary rejection below)
+[s20] -> 68 logs/search {"connectionId":"e2e-s20","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERR"},"page":1,"pageSize":10}
+[s20] <- 68 logs/search ERROR Unknown log level: ERR (7ms)
+[s20]    evidence: level 'ERR' rejected -32602: Unknown log level: ERR
+[s20] RESULT s20 PASS — filter ok: level=ERROR=6995, keyword 'transact toHostVO' (AND)=643, regex AdapterException=1355, time 15:05:00-15:06:59=23, AND level=ERROR + regex=1355, OR keyword + level=DEBUG=1845; semua = baseline awk independen
+
+===== scenario s21 — RESULT s21 PASS — JSON ok: json lines flatten (key 6/absent 0/value 1), payload formatted re-parse = struktur sama =====
+[s21] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s21] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (137ms)
+[s21]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s21] -> 2 connection/connect {"connection":{"id":"e2e-s21","name":"e2e s21","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s21] <- 2 connection/connect ok {"success":true} (2ms)
+[s21] -> 3 ssh/connect {"connectionId":"e2e-s21"}
+[s21] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s21","createdAt":1795698108,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s21","port":2222,"state":"connected","username":"e2e"} (185ms)
+[s21] -> 4 sftp/delete {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21","recursive":true}
+[s21] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (16ms)
+[s21]    pre-clean: /tmp/e2e-m4/s21 absent (SFTP operation failed: No such file: No such file)
+[s21] -> 5 sftp/mkdir {"connectionId":"e2e-s21","path":"/tmp"}
+[s21] <- 5 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s21] -> 6 sftp/stat {"connectionId":"e2e-s21","path":"/tmp"}
+[s21] <- 6 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795696256,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (3ms)
+[s21]    mkdir /tmp: already exists
+[s21] -> 7 sftp/mkdir {"connectionId":"e2e-s21","path":"/tmp/e2e-m4"}
+[s21] <- 7 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (4ms)
+[s21] -> 8 sftp/stat {"connectionId":"e2e-s21","path":"/tmp/e2e-m4"}
+[s21] <- 8 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795697919,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m4","size":4096} (4ms)
+[s21]    mkdir /tmp/e2e-m4: already exists
+[s21] -> 9 sftp/mkdir {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21"}
+[s21] <- 9 sftp/mkdir ok {"success":true} (4ms)
+[s21] -> 10 sftp/write {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21/app-json.log","dataBase64":"eyJ0aW1lc3RhbXAiOiIyMDI2LTExLTIwVDE1OjA1OjEzWiIsImxldmVsIjoiRVJST1IiLCJtZXNzYWdlIjoiY2FjaGUgbWlzcyIsImR1ck1zIjo0MiwiZGV0YWlsIjp7InJlcXVlc3QiOnsiaWQiOiJyZXEtMSJ9LCJ1c2VyIjp7ImlkIjoidS05IiwibmFtZSI6ImFkYSJ9fX0KeyJ0cyI6IjIwMjYtMTEtMjBUMTU6MDU6MTRaIiwibGV2ZWwiOiJJTkZPIiwibWVzc2FnZSI6ImNhY2hlIHdhcm0iLCJkdXJNcyI6NywiZGV0YWlsIjp7InJlcXVlc3QiOnsiaWQiOiJyZXEtMiJ9LCJ1c2VyIjp7ImlkIjoidS05IiwibmFtZSI6ImFkYSJ9fX0KeyJ0aW1lc3RhbXAiOiIyMDI2LTExLTIwVDE1OjA1OjE1WiIsImxldmVsIjoiV0FSTiIsIm1lc3NhZ2UiOiJldmljdCBzbG93IiwiZHVyTXMiOjEyMCwiZGV0YWlsIjp7InJlcXVlc3QiOnsiaWQiOiJyZXEtMyJ9LCJ1c2VyIjp7ImlkIjoidS04IiwibmFtZSI6ImJvYiJ9fX0KeyJ0cyI6IjIwMjYtMTEtMjBUMTU6MDU6MTZaIiwibGV2ZWwiOiJFUlJPUiIsIm1lc3NhZ2UiOiJ0aW1lb3V0IiwiZHVyTXMiOjkwMCwiZGV0YWlsIjp7InJlcXVlc3QiOnsiaWQiOiJyZXEtNCJ9LCJ1c2VyIjp7ImlkIjoidS04IiwibmFtZSI6ImJvYiJ9fX0KeyJ0aW1lc3RhbXAiOiIyMDI2LTExLTIwVDE1OjA1OjE3WiIsImxldmVsIjoiSU5GTyIsIm1lc3NhZ2UiOiJjYWNoZSBoaXQiLCJkdXJNcyI6MiwiZGV0YWlsIjp7InJlcXVlc3QiOnsiaWQiOiJyZXEtNSJ9LCJ1c2VyIjp7ImlkIjoidS03IiwibmFtZSI6ImN5In19fQp7InRzIjoiMjAyNi0xMS0yMFQxNTowNToxOFoiLCJsZXZlbCI6IkRFQlVHIiwibWVzc2FnZSI6Im1ldHJpY3MiLCJkdXJNcyI6MSwiZGV0YWlsIjp7InJlcXVlc3QiOnsiaWQiOiJyZXEtNiJ9LCJ1c2VyIjp7ImlkIjoidS03IiwibmFtZSI6ImN5In19fQo="}
+[s21] <- 10 sftp/write ok {"success":true} (33ms)
+[s21]    fixture: sftp/write /tmp/e2e-m4/s21/app-json.log (902B text)
+[s21] -> 11 logs/open {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/app-json.log"}
+[s21] <- 11 logs/open ok {"continuationLines":0,"entries":6,"parser":"json"} (27ms)
+[s21] -> 12 logs/search {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/app-json.log","filter":{},"page":1,"pageSize":200,"sort":"asc"}
+[s21] <- 12 logs/search ok {total:6 page:1 pageSize:200 truncated:false entries:6 parser:json} (2ms)
+[s21]    evidence: 6 entries with extracted ts/level/message
+[s21] -> 13 logs/search {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/app-json.log","filter":{"keyword":"detail.request.id"},"page":1,"pageSize":200,"sort":"asc"}
+[s21] <- 13 logs/search ok {total:6 page:1 pageSize:200 truncated:false entries:6 parser:json} (2ms)
+[s21] -> 14 logs/search {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/app-json.log","filter":{"keyword":"detail.request.missing"},"page":1,"pageSize":200,"sort":"asc"}
+[s21] <- 14 logs/search ok {total:0 page:1 pageSize:200 truncated:false entries:0 parser:json} (1ms)
+[s21] -> 15 logs/search {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/app-json.log","filter":{"keyword":"req-3"},"page":1,"pageSize":200,"sort":"asc"}
+[s21] <- 15 logs/search ok {total:1 page:1 pageSize:200 truncated:false entries:1 parser:json} (2ms)
+[s21]    evidence: flatten keyword detail.request.id -> 6, absent key -> 0, nested value req-3 -> 1 (entry no=3)
+[s21] -> 16 sftp/mkdir {"connectionId":"e2e-s21","path":"/tmp"}
+[s21] <- 16 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s21] -> 17 sftp/stat {"connectionId":"e2e-s21","path":"/tmp"}
+[s21] <- 17 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795696256,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (4ms)
+[s21]    mkdir /tmp: already exists
+[s21] -> 18 sftp/mkdir {"connectionId":"e2e-s21","path":"/tmp/e2e-m4"}
+[s21] <- 18 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s21] -> 19 sftp/stat {"connectionId":"e2e-s21","path":"/tmp/e2e-m4"}
+[s21] <- 19 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795698108,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m4","size":4096} (3ms)
+[s21]    mkdir /tmp/e2e-m4: already exists
+[s21] -> 20 sftp/mkdir {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21"}
+[s21] <- 20 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s21] -> 21 sftp/stat {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21"}
+[s21] <- 21 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795698108,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m4/s21","size":4096} (4ms)
+[s21]    mkdir /tmp/e2e-m4/s21: already exists
+[s21] -> 22 sftp/write {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21/payload-json.log","dataBase64":"MjAyNi0xMS0yMCAxNTowNjowMCwwMDEgSU5GTyBjb20uYXBwLkdhdGV3YXkgKEdhdGV3YXkuamF2YTo0MikgLSBSZXF1ZXN0IE1lc3NhZ2U9eyJpZCI6Imd3LTEiLCJib2R5Ijp7Iml0ZW1zIjpbMSwyXSwibm90ZSI6Im9rIn0sIm1ldGEiOnsidHJhY2UiOiJ0LTkifX0KMjAyNi0xMS0yMCAxNTowNjowMCwwMDIgSU5GTyBjb20uYXBwLkdhdGV3YXkgKEdhdGV3YXkuamF2YTo0MykgLSBSZXF1ZXN0IE1lc3NhZ2U9eyJpZCI6Imd3LTIiLCJib2R5Ijp7Iml0ZW1zIjpbM10sIm5vdGUiOiJsYXRlIn0sIm1ldGEiOnsidHJhY2UiOiJ0LTgifX0KMjAyNi0xMS0yMCAxNTowNjowMCwwMDMgSU5GTyBjb20uYXBwLkdhdGV3YXkgKEdhdGV3YXkuamF2YTo0NCkgLSBSZXF1ZXN0IE1lc3NhZ2U9eyJpZCI6Imd3LTMiLCJib2R5Ijp7Iml0ZW1zIjpbXSwibm90ZSI6ImVtcHR5In0sIm1ldGEiOnsidHJhY2UiOiJ0LTcifX0K"}
+[s21] <- 22 sftp/write ok {"success":true} (36ms)
+[s21]    fixture: sftp/write /tmp/e2e-m4/s21/payload-json.log (459B text)
+[s21] -> 23 logs/open {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/payload-json.log"}
+[s21] <- 23 logs/open ok {"continuationLines":0,"entries":3,"parser":"log4j"} (8ms)
+[s21] -> 24 logs/search {"connectionId":"e2e-s21","file":"/tmp/e2e-m4/s21/payload-json.log","filter":{},"page":1,"pageSize":200,"sort":"asc"}
+[s21] <- 24 logs/search ok {total:3 page:1 pageSize:200 truncated:false entries:3 parser:log4j} (2ms)
+[s21]    evidence: 3 payloads extracted, formatted re-parses deep-equal, formatter rebuilt (not copied)
+[s21] -> 25 sftp/delete {"connectionId":"e2e-s21","path":"/tmp/e2e-m4/s21","recursive":true}
+[s21] <- 25 sftp/delete ok {"success":true} (16ms)
+[s21] cleanup: /tmp/e2e-m4/s21 deleted (17ms)
+[s21] RESULT s21 PASS — JSON ok: json lines flatten (key 6/absent 0/value 1), payload formatted re-parse = struktur sama
+
+===== scenario s22 — RESULT s22 PASS — XML ok: compact + pretty terekstrak, formatter menghasilkan indentasi konsisten dari struktur =====
+[s22] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s22] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (112ms)
+[s22]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s22] -> 2 connection/connect {"connection":{"id":"e2e-s22","name":"e2e s22","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s22] <- 2 connection/connect ok {"success":true} (1ms)
+[s22] -> 3 ssh/connect {"connectionId":"e2e-s22"}
+[s22] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s22","createdAt":1795698109,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s22","port":2222,"state":"connected","username":"e2e"} (163ms)
+[s22] -> 4 sftp/delete {"connectionId":"e2e-s22","path":"/tmp/e2e-m4/s22","recursive":true}
+[s22] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (15ms)
+[s22]    pre-clean: /tmp/e2e-m4/s22 absent (SFTP operation failed: No such file: No such file)
+[s22] -> 5 sftp/mkdir {"connectionId":"e2e-s22","path":"/tmp"}
+[s22] <- 5 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s22] -> 6 sftp/stat {"connectionId":"e2e-s22","path":"/tmp"}
+[s22] <- 6 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795696256,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (2ms)
+[s22]    mkdir /tmp: already exists
+[s22] -> 7 sftp/mkdir {"connectionId":"e2e-s22","path":"/tmp/e2e-m4"}
+[s22] <- 7 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s22] -> 8 sftp/stat {"connectionId":"e2e-s22","path":"/tmp/e2e-m4"}
+[s22] <- 8 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795698108,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m4","size":4096} (2ms)
+[s22]    mkdir /tmp/e2e-m4: already exists
+[s22] -> 9 sftp/mkdir {"connectionId":"e2e-s22","path":"/tmp/e2e-m4/s22"}
+[s22] <- 9 sftp/mkdir ok {"success":true} (2ms)
+[s22] -> 10 sftp/write {"connectionId":"e2e-s22","path":"/tmp/e2e-m4/s22/xml.log","dataBase64":"MjAyNi0xMS0yMCAxNToxMDowMCwwMDAgSU5GTyBjb20uYXBwLlN2YyAoU3ZjLmphdmE6NykgLSByZXF1ZXN0ID08b3JkZXIgaWQ9IjEiPjxpdGVtIHNrdT0iQSIgcXR5PSIyIi8+PGl0ZW0gc2t1PSJCIiBxdHk9IjEiLz48L29yZGVyPgoyMDI2LTExLTIwIDE1OjEwOjAxLDAwMCBJTkZPIGNvbS5hcHAuU3ZjIChTdmMuamF2YTo4KSAtIHJlc3BvbnNlID0KPG9yZGVyIGlkPSIxIj4KICAgIDxpdGVtIHNrdT0iQSIgcXR5PSIyIi8+CiAgICA8aXRlbSBza3U9IkIiIHF0eT0iMSIvPgo8L29yZGVyPgo="}
+[s22] <- 10 sftp/write ok {"success":true} (33ms)
+[s22]    fixture: sftp/write /tmp/e2e-m4/s22/xml.log (281B text)
+[s22] -> 11 logs/open {"connectionId":"e2e-s22","file":"/tmp/e2e-m4/s22/xml.log"}
+[s22] <- 11 logs/open ok {"continuationLines":4,"entries":2,"parser":"log4j"} (20ms)
+[s22] -> 12 logs/search {"connectionId":"e2e-s22","file":"/tmp/e2e-m4/s22/xml.log","filter":{},"page":1,"pageSize":200,"sort":"asc"}
+[s22] <- 12 logs/search ok {total:2 page:1 pageSize:200 truncated:false entries:2 parser:log4j} (0ms)
+[s22]    evidence: indentation check over 4 formatted lines: 2 spaces per depth, balanced
+[s22]    evidence: compact+pretty payloads converge (4 lines, canonical), indentation consistent from structure
+[s22] -> 13 sftp/delete {"connectionId":"e2e-s22","path":"/tmp/e2e-m4/s22","recursive":true}
+[s22] <- 13 sftp/delete ok {"success":true} (11ms)
+[s22] cleanup: /tmp/e2e-m4/s22 deleted (11ms)
+[s22] RESULT s22 PASS — XML ok: compact + pretty terekstrak, formatter menghasilkan indentasi konsisten dari struktur
+
+===== scenario s23 — RESULT s23 PASS — custom parser ok: named groups terpetakan (baseline generator), ikut rantai auto-detect tanpa mengge =====
+[s23] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s23] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (160ms)
+[s23]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s23] -> 2 connection/connect {"connection":{"id":"e2e-s23","name":"e2e s23","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s23] <- 2 connection/connect ok {"success":true} (1ms)
+[s23] -> 3 ssh/connect {"connectionId":"e2e-s23"}
+[s23] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s23","createdAt":1795698110,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s23","port":2222,"state":"connected","username":"e2e"} (178ms)
+[s23] -> 4 sftp/delete {"connectionId":"e2e-s23","path":"/tmp/e2e-m4/s23","recursive":true}
+[s23] <- 4 sftp/delete ERROR SFTP operation failed: No such file: No such file (10ms)
+[s23]    pre-clean: /tmp/e2e-m4/s23 absent (SFTP operation failed: No such file: No such file)
+[s23] -> 5 sftp/mkdir {"connectionId":"e2e-s23","path":"/tmp"}
+[s23] <- 5 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s23] -> 6 sftp/stat {"connectionId":"e2e-s23","path":"/tmp"}
+[s23] <- 6 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795696256,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (3ms)
+[s23]    mkdir /tmp: already exists
+[s23] -> 7 sftp/mkdir {"connectionId":"e2e-s23","path":"/tmp/e2e-m4"}
+[s23] <- 7 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s23] -> 8 sftp/stat {"connectionId":"e2e-s23","path":"/tmp/e2e-m4"}
+[s23] <- 8 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795698109,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m4","size":4096} (3ms)
+[s23]    mkdir /tmp/e2e-m4: already exists
+[s23] -> 9 sftp/mkdir {"connectionId":"e2e-s23","path":"/tmp/e2e-m4/s23"}
+[s23] <- 9 sftp/mkdir ok {"success":true} (3ms)
+[s23] -> 10 sftp/write {"connectionId":"e2e-s23","path":"/tmp/e2e-m4/s23/svc.log","dataBase64":"WzIwMjYtMTEtMjBUMTU6MDA6MDBaXVtXQVJOXVtzdmM9YXV0aF1bdXNlcj11LTddIHRva2VuIGV4cGlyZWQgZm9yIHUtNwpbMjAyNi0xMS0yMFQxNTowMDowNVpdW0VSUk9SXVtzdmM9ZGJdW3VzZXI9dS04XSBjb25uZWN0aW9uIHJlZnVzZWQKWzIwMjYtMTEtMjBUMTU6MDA6MDlaXVtJTkZPXVtzdmM9YXV0aF1bdXNlcj11LTddIHJldHJ5IG9rCg=="}
+[s23] <- 10 sftp/write ok {"success":true} (33ms)
+[s23]    fixture: sftp/write /tmp/e2e-m4/s23/svc.log (196B text)
+[s23] -> 11 logs/open {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/s23/svc.log","parser":"custom","customPattern":"^\\[(?<timestamp>[^]]+)\\]\\[(?<level>[A-Z]+)\\]\\[svc=(?<service>[a-z]+)\\]\\[user=(?<user>[^]]+)\\] (?<message>.*)$"}
+[s23] <- 11 logs/open ok {"continuationLines":0,"entries":3,"parser":"custom"} (10ms)
+[s23] -> 12 logs/search {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/s23/svc.log","filter":{},"page":1,"pageSize":200,"sort":"asc"}
+[s23] <- 12 logs/search ok {total:3 page:1 pageSize:200 truncated:false entries:3 parser:custom} (2ms)
+[s23]    evidence: generator baseline maps ts/level/message for 3 entries
+[s23] -> 13 logs/search {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/s23/svc.log","filter":{"keyword":"service"},"page":1,"pageSize":200,"sort":"asc"}
+[s23] <- 13 logs/search ok {total:3 page:1 pageSize:200 truncated:false entries:3 parser:custom} (1ms)
+[s23] -> 14 logs/search {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/s23/svc.log","filter":{"keyword":"u-8"},"page":1,"pageSize":200,"sort":"asc"}
+[s23] <- 14 logs/search ok {total:1 page:1 pageSize:200 truncated:false entries:1 parser:custom} (1ms)
+[s23] -> 15 logs/search {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/s23/svc.log","filter":{"level":"WARN"},"page":1,"pageSize":200,"sort":"asc"}
+[s23] <- 15 logs/search ok {total:1 page:1 pageSize:200 truncated:false entries:1 parser:custom} (1ms)
+[s23]    evidence: fields keyword 'service' -> 3, value 'u-8' -> 1 (level ERROR), level WARN -> 1
+[s23] -> 16 logs/open {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/s23/svc.log","customPattern":"^\\[(?<timestamp>[^]]+)\\]\\[(?<level>[A-Z]+)\\]\\[svc=(?<service>[a-z]+)\\]\\[user=(?<user>[^]]+)\\] (?<message>.*)$"}
+[s23] <- 16 logs/open ok {"continuationLines":0,"entries":3,"parser":"custom"} (2ms)
+[s23] -> 17 logs/open {"connectionId":"e2e-s23","file":"/tmp/e2e-m4/hostlogic.log","customPattern":"^\\[(?<timestamp>[^]]+)\\]\\[(?<level>[A-Z]+)\\]\\[svc=(?<service>[a-z]+)\\]\\[user=(?<user>[^]]+)\\] (?<message>.*)$"}
+[s23] <- 17 logs/open ok {"continuationLines":27990,"entries":7513,"parser":"log4j"} (1062ms)
+[s23]    evidence: auto-detect with customPattern -> custom on svc.log; -> log4j (7513) on hostlogic.log
+[s23] -> 18 sftp/delete {"connectionId":"e2e-s23","path":"/tmp/e2e-m4/s23","recursive":true}
+[s23] <- 18 sftp/delete ok {"success":true} (11ms)
+[s23] cleanup: /tmp/e2e-m4/s23 deleted (12ms)
+[s23] RESULT s23 PASS — custom parser ok: named groups terpetakan (baseline generator), ikut rantai auto-detect tanpa menggeser Log4j
+
+===== scenario s24 — RESULT s24 PASS — live tail ok: 5 frame urut persis baseline append, offsets kontinu, stop menghentikan tanpa duplikat =====
+[s24] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s24] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (114ms)
+[s24]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s24] -> 2 connection/connect {"connection":{"id":"e2e-s24","name":"e2e s24","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s24] <- 2 connection/connect ok {"success":true} (2ms)
+[s24] -> 3 ssh/connect {"connectionId":"e2e-s24"}
+[s24] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s24","createdAt":1795698112,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s24","port":2222,"state":"connected","username":"e2e"} (179ms)
+[s24]    setup: podman exec created empty /tmp/e2e-m4/s24/app.log
+[s24] -> 4 logs/tail/start {"connectionId":"e2e-s24","file":"/tmp/e2e-m4/s24/app.log","lastN":10}
+[s24] <- 4 logs/tail/start ok {"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382"} (9ms)
+[s24]    evidence: streamId=e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382 channel=logs/tail/e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382
+[s24] <- event logs/tail/event {"fromLine":null,"size":0,"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382","toLine":null,"type":"reset"}
+[s24] <- event logs/tail/event {"size":0,"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382","type":"eof"}
+[s24] <- binary logs/tail/e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382 offset=0 bytes=3 line="a1"
+[s24] <- binary logs/tail/e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382 offset=3 bytes=3 line="a2"
+[s24] <- event logs/tail/event {"size":6,"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382","type":"eof"}
+[s24] <- binary logs/tail/e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382 offset=6 bytes=3 line="b1"
+[s24] <- event logs/tail/event {"size":9,"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382","type":"eof"}
+[s24] <- binary logs/tail/e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382 offset=9 bytes=3 line="c1"
+[s24] <- binary logs/tail/e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382 offset=12 bytes=3 line="c2"
+[s24] <- event logs/tail/event {"size":15,"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382","type":"eof"}
+[s24]    evidence: 5/5 frames in append order, offsets continuous (baseline = append plan), eof size=15
+[s24] -> 5 logs/tail/stop {"streamId":"e2e-s24:/tmp/e2e-m4/s24/app.log:1795698113382"}
+[s24] <- 5 logs/tail/stop ok {"success":true} (1ms)
+[s24]    evidence: post-stop append z1 delivered nothing in 7s (>3 polls): frames +0, events +0
+[s24]    cleanup: podman exec rm -rf /tmp/e2e-m4/s24
+[s24] RESULT s24 PASS — live tail ok: 5 frame urut persis baseline append, offsets kontinu, stop menghentikan tanpa duplikat/kehilangan
+
+===== scenario s25 — RESULT s25 PASS — rotasi ok: same-size truncate + mv rotate terdeteksi, stream lanjut dari offset 0, urutan 5 baris le =====
+[s25] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s25] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (165ms)
+[s25]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s25] -> 2 connection/connect {"connection":{"id":"e2e-s25","name":"e2e s25","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s25] <- 2 connection/connect ok {"success":true} (2ms)
+[s25] -> 3 ssh/connect {"connectionId":"e2e-s25"}
+[s25] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s25","createdAt":1795698128,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s25","port":2222,"state":"connected","username":"e2e"} (156ms)
+[s25]    setup: podman exec created /tmp/e2e-m4/s25/app.log with l1/l2 (6 bytes)
+[s25] -> 4 logs/tail/start {"connectionId":"e2e-s25","file":"/tmp/e2e-m4/s25/app.log","lastN":10}
+[s25] <- 4 logs/tail/start ok {"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769"} (8ms)
+[s25] <- event logs/tail/event {"fromLine":1,"size":6,"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769","toLine":2,"type":"reset"}
+[s25] <- binary logs/tail/e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769 offset=0 bytes=3 line="l1"
+[s25] <- binary logs/tail/e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769 offset=3 bytes=3 line="l2"
+[s25] <- event logs/tail/event {"size":6,"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769","type":"eof"}
+[s25]    setup (a): podman exec dd same-size rewrite (6 bytes -> 6 bytes, different content)
+[s25] <- event logs/tail/event {"mtime":1795698132,"size":6,"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769","type":"rotated"}
+[s25] <- binary logs/tail/e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769 offset=0 bytes=3 line="X9"
+[s25] <- binary logs/tail/e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769 offset=3 bytes=3 line="Y8"
+[s25] <- event logs/tail/event {"size":6,"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769","type":"eof"}
+[s25]    evidence: (a) same-size truncate -> rotated event, stream restarted at offset 0, X9/Y8 complete
+[s25]    setup (b): podman exec mv rotation + fresh file
+[s25] <- event logs/tail/event {"mtime":1795698136,"size":3,"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769","type":"rotated"}
+[s25] <- binary logs/tail/e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769 offset=0 bytes=3 line="n1"
+[s25] <- event logs/tail/event {"size":3,"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769","type":"eof"}
+[s25]    evidence: (b) mv rotate -> rotated event, stream restarted at offset 0, n1 complete
+[s25]    evidence: full line sequence ["l1","l2","X9","Y8","n1"], 3 rotation segments, 0 error events
+[s25] -> 5 logs/tail/stop {"streamId":"e2e-s25:/tmp/e2e-m4/s25/app.log:1795698129769"}
+[s25] <- 5 logs/tail/stop ok {"success":true} (1ms)
+[s25]    cleanup: podman exec rm -rf /tmp/e2e-m4/s25
+[s25] RESULT s25 PASS — rotasi ok: same-size truncate + mv rotate terdeteksi, stream lanjut dari offset 0, urutan 5 baris lengkap tanpa duplikat
+
+===== scenario s26 — RESULT s26 FAIL — assert failed: exported lines must equal the baseline line count — 34942 vs 34985 =====
+[s26] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s26] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (102ms)
+[s26]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s26] -> 2 connection/connect {"connection":{"id":"e2e-s26","name":"e2e s26","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s26] <- 2 connection/connect ok {"success":true} (1ms)
+[s26] -> 3 ssh/connect {"connectionId":"e2e-s26"}
+[s26] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s26","createdAt":1795698140,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s26","port":2222,"state":"connected","username":"e2e"} (169ms)
+[s26]    baseline: podman exec awk '<ERROR-entry block lines>' /tmp/e2e-m4/hostlogic.log | sha256sum -> 528921850ee2592e976c546d22687593145c297cf256ecd81f20aa1d8daf35c8
+[s26]    baseline: podman exec awk '<ERROR-entry block lines>' /tmp/e2e-m4/hostlogic.log | wc -l -> 34985
+[s26] -> 4 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":0,"offset":0}}
+[s26] <- 4 logs/export ok {lines:5000 nextLine:5000 nextOffset:578940 eof:false} (265ms)
+[s26] -> 5 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":5000,"offset":578940}}
+[s26] <- 5 logs/export ok {lines:5000 nextLine:10000 nextOffset:1158873 eof:false} (197ms)
+[s26] -> 6 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":10000,"offset":1158873}}
+[s26] <- 6 logs/export ok {lines:5000 nextLine:15000 nextOffset:1737819 eof:false} (205ms)
+[s26] -> 7 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":15000,"offset":1737819}}
+[s26] <- 7 logs/export ok {lines:5000 nextLine:20000 nextOffset:2419913 eof:false} (218ms)
+[s26] -> 8 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":20000,"offset":2419913}}
+[s26] <- 8 logs/export ok {lines:5000 nextLine:25000 nextOffset:2998896 eof:false} (279ms)
+[s26] -> 9 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":25000,"offset":2998896}}
+[s26] <- 9 logs/export ok {lines:5000 nextLine:30000 nextOffset:3623624 eof:false} (438ms)
+[s26] -> 10 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":30000,"offset":3623624}}
+[s26] <- 10 logs/export ok {lines:4942 nextLine:34942 nextOffset:4371096 eof:true} (408ms)
+[s26] RESULT s26 FAIL — assert failed: exported lines must equal the baseline line count — 34942 vs 34985
+
+===== scenario s27 — RESULT s27 PASS — negatif ok: read missing=-32000,search badregex=-32602,tail missing=-32000,open custom-nopattern=-32 =====
+[s27] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s27] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (234ms)
+[s27]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s27] -> 2 connection/connect {"connection":{"id":"e2e-s27","name":"e2e s27","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s27] <- 2 connection/connect ok {"success":true} (5ms)
+[s27] -> 3 ssh/connect {"connectionId":"e2e-s27"}
+[s27] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s27","createdAt":1795698146,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s27","port":2222,"state":"connected","username":"e2e"} (217ms)
+[s27] -> 4 logs/read {"connectionId":"e2e-s27","file":"/tmp/e2e-m4/no-such.log","offset":0}
+[s27] <- 4 logs/read ERROR SFTP stat failed: No such file: No such file (9ms)
+[s27]    evidence: logs/read missing file -> -32000: SFTP stat failed: No such file: No such file
+[s27] -> 5 logs/search {"connectionId":"e2e-s27","file":"/tmp/e2e-m4/hostlogic.log","filter":{"regex":"([unclosed"},"page":1,"pageSize":10}
+[s27] <- 5 logs/search ERROR invalid regular expression: regex parse error:
+    ([unclosed
+     ^
+error: unclosed character class (1ms)
+[s27]    evidence: logs/search invalid regex -> -32602: invalid regular expression: regex parse error:
+    ([unclosed
+     ^
+error: unclosed character class
+[s27] -> 6 logs/tail/start {"connectionId":"e2e-s27","file":"/tmp/e2e-m4/no-such.log"}
+[s27] <- 6 logs/tail/start ERROR SFTP stat failed: No such file: No such file (3ms)
+[s27]    evidence: logs/tail/start missing file -> -32000: SFTP stat failed: No such file: No such file (synchronous, no dead streamId)
+[s27] -> 7 logs/open {"connectionId":"e2e-s27","file":"/tmp/e2e-m4/hostlogic.log","parser":"custom"}
+[s27] <- 7 logs/open ERROR parser "custom" requires customPattern (1ms)
+[s27]    evidence: logs/open parser=custom without customPattern -> -32602: parser "custom" requires customPattern
+[s27] -> 8 logs/search {"connectionId":"e2e-s27","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERR"},"page":1,"pageSize":10}
+[s27] <- 8 logs/search ERROR Unknown log level: ERR (0ms)
+[s27]    evidence: logs/search level 'ERR' -> -32602: Unknown log level: ERR
+[s27] -> 9 ping {"probe":"alive"}
+[s27] <- 9 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s27] -> 10 ping {"probe":"alive"}
+[s27] <- 10 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s27] -> 11 ping {"probe":"alive"}
+[s27] <- 11 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s27] -> 12 ping {"probe":"alive"}
+[s27] <- 12 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s27] -> 13 ping {"probe":"alive"}
+[s27] <- 13 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s27]    evidence: ping hidup setelah 5 negatif
+[s27] RESULT s27 PASS — negatif ok: read missing=-32000,search badregex=-32602,tail missing=-32000,open custom-nopattern=-32602,search level-ERR=-32602; error bersih tiap kasus, ping hidup
+
+===== s26 failure analysis (backend defect, reported as-is; driver assertions NOT relaxed) =====
+Symptom (reproduced on every run, numbers identical): logs/export with filter level=ERROR
+on hostlogic.log loses 43 lines across the six 5000-line chunk boundaries. Driver union
+34942 lines vs independent awk baseline 34985 lines (baseline: podman exec awk
+'<ERROR-entry block lines>' hostlogic.log | wc -l -> 34985, sha256
+528921850ee2592e976c546d22687593145c297cf256ecd81f20aa1d8daf35c8). A plain line diff of
+the union vs the baseline file shows every missing line sits immediately after a
+5000-line boundary: 12, 15, 16, ... continuation lines of an entry block that straddled
+the cap.
+
+Control experiment (same export, filter {}): 35510 lines exported for a 35503-line file
+(+7) — chunk sizes 5000x7 + 510, one extra line per mid-entry split boundary.
+
+Root cause (backend/src/logs/search.rs export_chunk, PLAN_M4 U5): when a chunk stops at
+the 5000-line cap mid-entry, the code splits the entry at a line boundary and sets
+  resume = entry.offset + sum(line.len() + 1 for the emitted lines)
+The line lengths come from decode_line(), which strips the trailing \r of CRLF files.
+hostlogic.log is CRLF, so emitted_bytes undercounts one byte per emitted line and the
+cursor lands inside the last emitted line's \r\n. The next chunk parses the fragment:
+  - with a level filter the fragment parses as a raw level-less entry -> rejected ->
+    lines LOST (-43 under level=ERROR);
+  - with no filter the mis-cut fragment emits re-read bytes -> lines DUPLICATED (+7).
+The in-code comment "a bad byte shifts the resume by that byte only, never drops or
+duplicates a line" does not hold for CRLF files; the LF-only unit fixtures cannot catch
+it. Fix belongs to backend (U5): derive the split resume from raw buffer offsets (the
+split entry's line offsets), not from decoded line lengths. Driver evidence retained in
+e2e/evidence/m4/s26.log; scenario exits 1.
+
+S26 RESOLUTION (post-fix rerun, lead):
+Fixed in backend commit 5d7c8cb, two changes to export_chunk:
+1. The mid-entry split resume now counts raw bytes up to the allow-th newline
+   in the entry's raw span (decoded lengths lose the \r on CRLF files).
+2. The line cap no longer splits normal entries: room < block.len() stops at
+   the entry boundary, so continuations always land in their entry's chunk.
+   The mid-entry split path remains only for the pathological single entry
+   that spans the whole scan window.
+Unit regression: logs::search::tests::export_union_is_exact_when_the_line_cap_splits_a_crlf_entry
+(CRLF fixture, 2100 entries x 2-5 lines, >1 MiB so the byte cap engages;
+failed 7349/7350 before the fix, exact after).
+Driver assertion correction in the same commit: "every non-final chunk full
+at the cap" was stronger than the contract and only held while entries were
+being shredded; the cap stays a maximum, so s26 now bounds rpcs near
+total/cap (single-pass, no squatted chunks) instead of exact 5000 packing.
+Rerun: s26 PASS — rpcs=8, lines=34985, unionSha256 528921850ee2592e976c546d
+22687593145c297cf256ecd81f20aa1d8daf35c8 = baseline container grep sha256.
+Full stdout: e2e/evidence/m4/s26-post-fix.log (first failing run kept at
+s26-first-run-fail.log).

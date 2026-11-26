@@ -1,0 +1,27 @@
+[s26] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s26] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (200ms)
+[s26]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s26] -> 2 connection/connect {"connection":{"id":"e2e-s26","name":"e2e s26","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s26] <- 2 connection/connect ok {"success":true} (1ms)
+[s26] -> 3 ssh/connect {"connectionId":"e2e-s26"}
+[s26] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s26","createdAt":1795699362,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s26","port":2222,"state":"connected","username":"e2e"} (205ms)
+[s26]    baseline: podman exec awk '<ERROR-entry block lines>' /tmp/e2e-m4/hostlogic.log | sha256sum -> 528921850ee2592e976c546d22687593145c297cf256ecd81f20aa1d8daf35c8
+[s26]    baseline: podman exec awk '<ERROR-entry block lines>' /tmp/e2e-m4/hostlogic.log | wc -l -> 34985
+[s26] -> 4 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":0,"offset":0}}
+[s26] <- 4 logs/export ok {lines:4991 nextLine:4991 nextOffset:577759 eof:false} (473ms)
+[s26] -> 5 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":4991,"offset":577759}}
+[s26] <- 5 logs/export ok {lines:4999 nextLine:9990 nextOffset:1156324 eof:false} (409ms)
+[s26] -> 6 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":9990,"offset":1156324}}
+[s26] <- 6 logs/export ok {lines:4995 nextLine:14985 nextOffset:1734655 eof:false} (332ms)
+[s26] -> 7 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":14985,"offset":1734655}}
+[s26] <- 7 logs/export ok {lines:5000 nextLine:19985 nextOffset:2415136 eof:false} (331ms)
+[s26] -> 8 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":19985,"offset":2415136}}
+[s26] <- 8 logs/export ok {lines:4993 nextLine:24978 nextOffset:2993143 eof:false} (374ms)
+[s26] -> 9 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":24978,"offset":2993143}}
+[s26] <- 9 logs/export ok {lines:5000 nextLine:29978 nextOffset:3612891 eof:false} (508ms)
+[s26] -> 10 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":29978,"offset":3612891}}
+[s26] <- 10 logs/export ok {lines:4952 nextLine:34930 nextOffset:4364593 eof:false} (422ms)
+[s26] -> 11 logs/export {"connectionId":"e2e-s26","file":"/tmp/e2e-m4/hostlogic.log","filter":{"level":"ERROR"},"cursor":{"line":34930,"offset":4364593}}
+[s26] <- 11 logs/export ok {lines:55 nextLine:34985 nextOffset:4371096 eof:true} (62ms)
+[s26]    evidence: rpcs=8 lines=34985 unionSha256=528921850ee2592e976c546d22687593145c297cf256ecd81f20aa1d8daf35c8 = baselineSha256=528921850ee2592e976c546d22687593145c297cf256ecd81f20aa1d8daf35c8
+[s26] RESULT s26 PASS — export ok: 8 RPC single-pass, 34985 baris, sha256 gabungan = baseline grep container

@@ -69,3 +69,42 @@ ber-NUL lolos stat/read tapi sniff menolak), `s17` negatif (tulis ke dir root-ow
 transfer"; `ping` hidup setelah tiap negatif; dir root-owned hanya bisa dibersihkan
 lewat `podman exec rm -rf`).
 Bukti: `e2e/evidence/m3-scenarios.log`.
+
+M4 menambahkan skenario log explorer (`s18`–`s27`, rencana `docs/E2E_M4.md`) di atas
+method `logs/*` yang baru: `logs/open` (auto-detect parser + jumlah entri/baris lanjutan),
+`logs/read` (paging byte-offset bounded, respons membawa `nextOffset`/`fileSize`/
+`truncated`), `logs/search` (filter entri + pagination + sort), `logs/tail/start` /
+`logs/tail/stop` (streamId `{connectionId}:{file}:{millis}`), dan `logs/export`
+(chunk single-pass dengan cursor `{line, offset}` yang di-echo). Payload baris tail
+lewat channel binary `logs/tail/<streamId>` dengan frame `[offset u64 BE | baris UTF-8 |
+\n]` (satu frame per baris; driver mem-parse lewat `takeTailLine`); event kontrol
+(`reset`/`rotated`/`eof`/`error`, selalu membawa `streamId`) lewat event JSON
+`logs/tail/event` (`takeTailEvent`, `tailEventsAfter` untuk bukti hening pasca-stop).
+Sampel kalibrasi TIDAK di-commit: di-`podman cp` dari `dbx-remote-workspace-refs\log-sample\`
+ke `/tmp/e2e-m4/` sebelum run dan dihapus bersih setelahnya; fixture sintetis dibuat driver
+via `sftp/write` ke `/tmp/e2e-m4/<id>/`. Baseline independen dihitung di dalam container
+(`containerFileFacts` wc/sha256sum, `containerAwkCount`/`containerAwkPipe` dengan
+program awk pembentuk blok entri di `awkBlockCounter`/`awkBlockLines` — blok entri =
+baris berawalan timestamp `yyyy-MM-dd HH:mm:ss,SSS` + baris lanjutannya, `\r` distrip
+untuk meniru `decode_line`), angka pembanding tidak pernah berasal dari sidecar yang
+diuji. Skenario: `s18` baca besar (byte union sha256 = stat container), `s19`
+auto-detect Log4j + pin entri 7513/592 lanjutan 27990/517, `s20` filter level/keyword/
+regex/time/AND/OR semua = baseline awk (level token terstruktur: `ERR` ditolak di
+boundary), `s21` JSON lines flatten notasi titik + payload formatted re-parse,
+`s22` XML compact + pretty konvergen ke output formatter kanonik, `s23` custom parser
+named-group + rantai auto-detect, `s24` live tail append via `podman exec` (urutan,
+offset kontinu, stop hening), `s25` rotasi same-size truncate + `mv` (event `rotated`,
+stream lanjut dari offset 0, tanpa duplikat), `s26` export chunk union sha256 = baseline
++ jumlah RPC minimum, `s27` negatif (file hilang, regex invalid, tail file hilang,
+`ERR`, parser custom tanpa pattern; `ping` hidup tiap kasus).
+Bukti: `e2e/evidence/m4-scenarios.log` + stdout per skenario di `e2e/evidence/m4/<id>.log`.
+Catatan defect s26 (ditutup): run pertama merah karena resume offset export dihitung
+dari panjang baris ter-decode (\r CRLF terbuang) dan cap 5000 memecah entri sehingga
+fragmen lanjutan kehilangan identitas entri dan tersaring keluar; perbaikan backend
+commit 5d7c8cb (resume dari byte mentah + stop di boundary entri), rerun hijau dengan
+sha256 gabungan = baseline container, bukti di `e2e/evidence/m4/s26-post-fix.log`
+(run gagal pertama disimpan di `s26-first-run-fail.log`, analisis di lampiran
+`m4-scenarios.log`). Driver tidak melonggarkan union sha256; assertion packing
+diperbaiki mengikuti kontrak (cap = maksimum, bukan kuota). Driver bisa juga
+di-import sebagai modul (guard `main`) untuk menguji generator baseline:
+`import { awkBlockCounter, awkBlockLines } from './driver.mjs'`.
