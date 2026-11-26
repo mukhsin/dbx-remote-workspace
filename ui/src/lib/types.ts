@@ -20,6 +20,24 @@ export interface ConnectionProfile {
   defaultRemotePath: string;
 }
 
+/** Chunked host-side save lane (the fileTransfer bridge member), shaped
+ * after the reference plugin's env.d.ts declaration: beginSave opens a host
+ * handle (null = the user dismissed the native save dialog), write consumes
+ * the returned {nextOffset}, finish seals the file, cancel discards it. */
+export interface DbxPluginFileTransferApi {
+  beginSave(options: { name: string; contentType?: string; size?: number }): Promise<{
+    handleId: string;
+    chunkBytes: number;
+  } | null>;
+  write(
+    handleId: string,
+    offset: number,
+    data: Uint8Array | ArrayBuffer | string,
+  ): Promise<{ written: number; nextOffset: number }>;
+  finish(handleId: string): Promise<void>;
+  cancel(handleId: string): Promise<void>;
+}
+
 export interface DbxPluginApi {
   ready: Promise<unknown>;
   invoke<T = unknown>(method: string, params?: unknown): Promise<T>;
@@ -29,6 +47,15 @@ export interface DbxPluginApi {
   onEvent?(listener: (event: { method: string; params: Record<string, unknown> }) => void): () => void;
   /** Backend binary events, e.g. sftp/download/<taskId>. Returns an unsubscribe. */
   onBinary?(listener: (event: { channel: string; data?: Uint8Array; dataBase64?: string }) => void): () => void;
+  /** Host file-transfer bridge when the host provides it: the chunked save
+   * lane downloads ride. Optional, feature-detected at call time. */
+  fileTransfer?: DbxPluginFileTransferApi;
+  /** Host single-shot save when the host provides it (native dialog on
+   * desktop); null = the user cancelled. Optional, feature-detected. */
+  saveFile?(
+    options: { fileName: string; contentType?: string },
+    data: Uint8Array | ArrayBuffer | string,
+  ): Promise<{ path: string } | null>;
 }
 
 export interface PingResult {

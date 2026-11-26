@@ -22,6 +22,7 @@ import { collectDropRootEntries, scanDroppedEntries } from "../lib/dropEntries";
 import { filesFromClipboard } from "../lib/clipboardFiles";
 import { planHostFileDrop } from "../lib/hostFileDrop";
 import { usesInlineWrite } from "../services/transfer/constants";
+import { saveDownload } from "../services/download";
 import { enqueueDownload, enqueueUpload } from "./transfer.svelte";
 import { connection } from "./connection.svelte";
 import * as sftp from "../services/sftp";
@@ -314,8 +315,13 @@ export async function downloadEntry(entry: SftpEntry): Promise<void> {
       fileName: entry.name,
       remotePath: entry.uri,
     });
-    const saved = await (await resolveLocalFs()).saveFile(entry.name, bytes);
-    panes.notice = `Downloaded ${entry.name} (${bytes.byteLength} bytes) -> ${saved}`;
+    const outcome = await saveDownload(entry.name, bytes);
+    panes.notice =
+      outcome.sink === "sidecar"
+        ? `Downloaded ${entry.name} -> ${outcome.path}`
+        : outcome.sink === "fileTransfer"
+          ? `Downloaded ${entry.name} via host bridge`
+          : `Downloaded ${entry.name} (browser save)`;
     await refreshPane("local");
   } catch (error) {
     panes.notice = `Download failed: ${entry.name}: ${messageOf(error)}`;
