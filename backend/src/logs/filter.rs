@@ -3,8 +3,9 @@
 // match_line and expand_context (Apache-2.0) per docs/REQUIREMENTS.md section
 // 7. Modified from original: filters run on parsed entries instead of raw file
 // lines, levels compare structurally, regex uses the regex crate, time uses
-// the tz-aware parser, and context windows index the parsed entry list instead
-// of re-reading the file (PLAN_M4 contract decisions 2, 3, 4, and 5). The
+// the tz-aware parser, keyword and regex also match flattened JSON fields
+// (FR-4.8), and context windows index the parsed entry list instead of
+// re-reading the file (PLAN_M4 contract decisions 2, 3, 4, and 5). The
 // logs/search orchestration calls this module later in M4; until then it is
 // intentionally uncalled.
 #![allow(dead_code)]
@@ -99,12 +100,12 @@ impl Matcher {
         match self {
             Matcher::Keyword(terms) => terms
                 .iter()
-                .all(|term| entry.text.contains(term.as_str())),
+                .all(|term| entry.matches_term(term.as_str())),
             Matcher::Regex(pattern, regex) => {
                 if entry.text.len() > OVERSIZED_BLOCK {
-                    entry.text.contains(pattern.as_str())
+                    entry.matches_term(pattern.as_str())
                 } else {
-                    regex.is_match(&entry.text)
+                    entry.matches_regex(regex)
                 }
             }
             Matcher::Level(level) => entry.level == Some(*level),
@@ -184,6 +185,9 @@ mod tests {
             level,
             time: time.map(|value| parse_time(value).expect("test timestamp")),
             text: text.to_string(),
+            message: text.to_string(),
+            fields: Vec::new(),
+            payload: None,
         }
     }
 
@@ -196,6 +200,9 @@ mod tests {
                 level: None,
                 time: None,
                 text: format!("line {no}"),
+                message: format!("line {no}"),
+                fields: Vec::new(),
+                payload: None,
             })
             .collect()
     }
@@ -256,6 +263,37 @@ mod tests {
     fn invalid_regex_is_rejected() {
         let result = FilterSet::compile(Join::And, vec![Condition::Regex("a(".into())]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn keyword_and_regex_match_flattened_fields() {
+        let mut target = entry("nothing relevant", Some(Level::Error), None);
+        target.fields = vec![
+            ("custInfo.name".into(), "Aiban".into()),
+            ("custInfo.tags.0".into(), "priority".into()),
+        ];
+
+        let value =
+            FilterSet::compile(Join::And, vec![Condition::Keyword("Aiban".into())]).unwrap();
+        assert!(value.matches(&target));
+
+        let key =
+            FilterSet::compile(Join::And, vec![Condition::Keyword("custInfo.name".into())])
+                .unwrap();
+        assert!(key.matches(&target));
+
+        let pair =
+            FilterSet::compile(Join::And, vec![Condition::Keyword("custInfo.name=Aiban".into())])
+                .unwrap();
+        assert!(pair.matches(&target));
+
+        let regex =
+            FilterSet::compile(Join::And, vec![Condition::Regex("^priority$".into())]).unwrap();
+        assert!(regex.matches(&target));
+
+        let miss =
+            FilterSet::compile(Join::And, vec![Condition::Keyword("absent".into())]).unwrap();
+        assert!(!miss.matches(&target));
     }
 
     #[test]

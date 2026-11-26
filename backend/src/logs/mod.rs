@@ -1,12 +1,15 @@
-// Log explorer modules. path and the filter/time/entry model arrive before
-// the parser and RPC surface that consume them, so dead-code warnings are
+// Log explorer modules. path, the filter/time/entry model, and the parser
+// arrive before the RPC surface that consumes them, so dead-code warnings are
 // expected until those land.
 #![allow(dead_code)]
 
 pub(crate) mod entry;
 pub(crate) mod filter;
+pub(crate) mod parser;
 pub(crate) mod path;
+pub(crate) mod payload;
 pub(crate) mod time;
+pub(crate) mod xml;
 
 // Cap on entries returned per search keeps the JSON response under the
 // transport's 8 MiB frame limit (PLAN_M4 contract decision 9).

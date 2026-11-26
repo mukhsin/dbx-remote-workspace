@@ -4,9 +4,14 @@
 // filters raw lines and matches levels with case-insensitive substrings
 // (search.rs L99); this model carries a structured level and the whole entry
 // block, so filters run per entry (PLAN_M4 contract decisions 2 and 3). The
-// log parser fills these values; until then the module is intentionally
-// uncalled.
+// message, fields, and payload members are fresh work for FR-4.8, FR-4.16, and
+// FR-4.18, filled by the parser once it lands; until then the module is
+// intentionally uncalled.
 #![allow(dead_code)]
+
+use regex::Regex;
+
+use crate::logs::payload::Payload;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Level {
@@ -51,7 +56,7 @@ impl Level {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Entry {
     // 1-based line number of the entry's first line.
     pub no: usize,
@@ -62,7 +67,35 @@ pub(crate) struct Entry {
     pub line_count: u32,
     pub level: Option<Level>,
     pub time: Option<crate::logs::time::TimeKey>,
+    // Raw block: first line plus continuation lines, kept for display and for
+    // FR-4.14 raw fallback.
     pub text: String,
+    // Parsed message: the format's message field, or the prefix before an
+    // extracted payload.
+    pub message: String,
+    // Flattened JSON fields with dot notation, or custom capture groups.
+    pub fields: Vec<(String, String)>,
+    pub payload: Option<Payload>,
+}
+
+impl Entry {
+    pub(crate) fn matches_term(&self, term: &str) -> bool {
+        self.text.contains(term)
+            || self.fields.iter().any(|(key, value)| {
+                key.contains(term)
+                    || value.contains(term)
+                    || format!("{key}={value}").contains(term)
+            })
+    }
+
+    pub(crate) fn matches_regex(&self, regex: &Regex) -> bool {
+        regex.is_match(&self.text)
+            || self.fields.iter().any(|(key, value)| {
+                regex.is_match(key)
+                    || regex.is_match(value)
+                    || regex.is_match(&format!("{key}={value}"))
+            })
+    }
 }
 
 #[cfg(test)]
