@@ -8,7 +8,14 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 
-const SCAN_ROOTS = ["backend/src", "ui/src", "shared", "third_party/dbx-plugin-sdk/src"];
+// Scan roots follow the M5 U6 tree move: ui/src -> frontend/src, and the
+// vendored SDK moved under third_party/plugins/sdk/rust.
+const SCAN_ROOTS = [
+  "backend/src",
+  "frontend/src",
+  "shared",
+  "third_party/plugins/sdk/rust/dbx-plugin-sdk/src",
+];
 const SKIP_DIRS = new Set(["test", "tests", "fixtures", "__tests__", "node_modules"]);
 const HEADER_LINES = 15;
 
@@ -98,7 +105,7 @@ function check(id, pass, passDetail, failDetail) {
   checks.push({ id, pass, detail: pass ? passDetail : failDetail });
 }
 
-const sdkDir = join(ROOT, "third_party/dbx-plugin-sdk");
+const sdkDir = join(ROOT, "third_party/plugins/sdk/rust/dbx-plugin-sdk");
 const sdkLicensePath = join(sdkDir, "LICENSE");
 if (existsSync(sdkLicensePath)) {
   const body = readFileSync(sdkLicensePath, "utf8").replace(/^\uFEFF/, "").trimStart();
@@ -158,7 +165,11 @@ if (publisher == null) {
 }
 check("e1", licenseOk, `LICENSE is the MIT template for publisher ${publisher}`, licenseFailDetail);
 
-const vendorPaths = ["backend/vendor", "frontend/vendor", "third_party/dbx-plugin-sdk/vendor"];
+const vendorPaths = [
+  "backend/vendor",
+  "frontend/vendor",
+  "third_party/plugins/sdk/rust/dbx-plugin-sdk/vendor",
+];
 check("f1", vendorPaths.every((p) => !existsSync(join(ROOT, p))), "no upstream vendor/ trees were copied", `vendor/ tree present: ${vendorPaths.filter((p) => existsSync(join(ROOT, p))).join(", ")}`);
 
 check("a", findings.length === 0, `per-file origin headers match license obligations`, "per-file origin/license mismatches (see above)");
