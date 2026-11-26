@@ -7,19 +7,10 @@
 // root_name, session-bound safe_join with local canonicalize) is reshaped
 // into a single SFTP absolute-path normalizer — remote paths are always
 // absolute, so the containment judgment collapses to guard + normalization.
-// `remote_join_ok` is ported unchanged. `is_log_name` stays out (M4 scope).
-
-/// Containment predicate over two already-canonical remote paths: `canon`
-/// must equal `base_canon` or live inside it. `/` as base means the whole
-/// tree (every absolute path is inside). Ported unchanged from the
-/// reference; the prefix-miss case (`/logs2` vs `/logs`) is why callers pass
-/// canonical paths only, never concatenations.
-pub fn remote_join_ok(base_canon: &str, canon: &str) -> bool {
-    if base_canon == "/" {
-        return canon.starts_with('/');
-    }
-    canon == base_canon || canon.starts_with(&format!("{base_canon}/"))
-}
+// The reference's `remote_join_ok` containment predicate is deliberately
+// not carried over: no M2 call site resolves a path against a base (the
+// normalizer plus the operation-level root guards own that safety).
+// `is_log_name` stays out (M4 scope).
 
 /// Validates and normalizes one remote SFTP path at the RPC boundary.
 ///
@@ -109,20 +100,5 @@ mod tests {
         assert_eq!(normalize_remote_path("//var//log//").unwrap(), "/var/log");
         // Trailing whitespace is input noise, trimmed before the guards.
         assert_eq!(normalize_remote_path("/var/log  ").unwrap(), "/var/log");
-    }
-
-    // 远端路径拼接判定: root-inside passes, prefix spoof and outside fail.
-    #[test]
-    fn remote_join_ok_guards_root() {
-        assert!(remote_join_ok("/logs", "/logs/app/a.log"));
-        assert!(remote_join_ok("/logs", "/logs"));
-        assert!(!remote_join_ok("/logs", "/logs2/evil.log")); // prefix spoof
-        assert!(!remote_join_ok("/logs", "/etc/passwd"));
-    }
-
-    #[test]
-    fn remote_join_ok_slash_root_is_the_whole_tree() {
-        assert!(remote_join_ok("/", "/etc/passwd"));
-        assert!(!remote_join_ok("/", "etc/passwd"));
     }
 }

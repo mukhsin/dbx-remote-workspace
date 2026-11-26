@@ -210,12 +210,12 @@ impl PromptBroker {
         if !self.gateway.supports_request_user_input() {
             return None;
         }
-        match self.request_host_key_via_gateway(host, port, key_type, fingerprint).await {
-            Ok(decision) => decision,
-            // Unavailable dialog, over-limit fields, or "did not answer"
-            // timeout: all fail closed instead of guessing trust.
-            Err(_) => None,
-        }
+        // Unavailable dialog, over-limit fields, or "did not answer"
+        // timeout: all fail closed instead of guessing trust.
+        self.request_host_key_via_gateway(host, port, key_type, fingerprint)
+            .await
+            .ok()
+            .flatten()
     }
 
     /// The gateway call blocks until the user answers, so it runs on the
@@ -272,10 +272,10 @@ impl PromptBroker {
         Ok(Some(
             // Only an explicit trust value grants it; a missing or unknown
             // value (and any non-submit action) is a rejection: never guess.
-            match (answer.action.as_str(), answer.value.as_deref()) {
-                ("submit", Some("trust")) => true,
-                _ => false,
-            },
+            matches!(
+                (answer.action.as_str(), answer.value.as_deref()),
+                ("submit", Some("trust"))
+            ),
         ))
     }
 
@@ -465,7 +465,7 @@ impl client::Handler for SshClient {
                     .request_host_key_decision(
                         &self.host,
                         self.port,
-                        &server_public_key.algorithm().to_string(),
+                        server_public_key.algorithm().as_str(),
                         &server_public_key.fingerprint(HashAlg::Sha256).to_string(),
                     )
                     .await;
