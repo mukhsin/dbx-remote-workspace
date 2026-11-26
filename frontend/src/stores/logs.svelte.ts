@@ -55,6 +55,8 @@ export const logsExplorer = $state({
 
   selected: null as LogEntry | null,
   detailRaw: false,
+  /** Bottom detail panel height in px; the top edge drags to resize (persisted). */
+  detailHeight: 280,
 
   tailStatus: "idle" as TailStatus,
   tailCount: 0,
@@ -92,6 +94,7 @@ export function initExplorer(): Promise<void> {
       logsExplorer.sort = settings.sort;
       logsExplorer.parser = settings.parser;
       logsExplorer.customPattern = settings.customPattern;
+      logsExplorer.detailHeight = settings.detailHeight;
       logsExplorer.initialized = true;
     })
     .catch(() => {

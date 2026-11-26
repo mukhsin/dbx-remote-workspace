@@ -84,6 +84,34 @@ impl LocalGateway {
         home_dir(|key| (self.env)(key))
     }
 
+    /// `local/roots` — the top of the local pane's "This PC" view: one
+    /// directory entry per existing drive letter on Windows, the single
+    /// "/" root elsewhere. URIs are the OS-native path strings every other
+    /// `local/*` method takes, so the pane can navigate straight into a
+    /// drive (D:\ on Windows is otherwise unreachable from the home dir).
+    pub(crate) fn roots(&self) -> Vec<SftpEntry> {
+        let mut entries: Vec<SftpEntry> = drive_roots()
+            .into_iter()
+            .map(|root| {
+                let display = root.to_string_lossy().into_owned();
+                SftpEntry {
+                    name: display.clone(),
+                    uri: display.clone(),
+                    kind: "directory",
+                    size: None,
+                    modified_at: None,
+                    permissions: None,
+                    content_type: None,
+                    owner: None,
+                    group: None,
+                    lossy: false,
+                }
+            })
+            .collect();
+        sort_dirs_first(&mut entries);
+        entries
+    }
+
     /// `local/list` — one directory, lstat semantics (a symlink reports
     /// `symlink`), dirs-first like `sftp/list`, dotfiles included (the pane
     /// filters them).
@@ -222,6 +250,23 @@ fn home_dir(lookup: impl Fn(&str) -> Option<OsString>) -> Result<String, String>
     env_value(&lookup, key)
         .map(|value| value.to_string_lossy().into_owned())
         .ok_or_else(|| format!("Home directory is not set ({key} is unset or empty)"))
+}
+
+/// Existing drive roots, "C:\\"-shaped. Windows exposes no REaddir-able root
+/// directory, so letters A..Z are probed with a metadata check (network and
+/// removable drives answer too; disconnected ones just fail the probe and
+/// drop out). Non-Windows platforms have exactly one root.
+fn drive_roots() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        let letter = b'A';
+        (0u8..26)
+            .map(|index| (letter + index) as char)
+            .map(|drive| PathBuf::from(format!("{drive}:\\")))
+            .filter(|root| root.metadata().is_ok())
+            .collect()
+    } else {
+        vec![PathBuf::from("/")]
+    }
 }
 
 fn validate_path(path: &str) -> Result<&str, String> {
@@ -634,5 +679,30 @@ mod tests {
         assert!(second.ends_with("report (1).txt"), "stem (n).ext: {second}");
         let third = local.save_file("report.txt", "").unwrap();
         assert!(third.ends_with("report (2).txt"), "stem (n).ext: {third}");
+    }
+
+    #[test]
+    fn roots_lists_existing_drives_as_directory_entries() {
+        let local = gateway(Path::new("/tmp/roots"), &[]);
+        let entries = local.roots();
+        assert!(!entries.is_empty(), "at least one root exists");
+        for entry in &entries {
+            assert_eq!(entry.kind, "directory");
+        }
+        if cfg!(windows) {
+            // Drive roots are "X:\"-shaped OS paths, sorted letters first.
+            assert!(entries.iter().all(|entry| entry.uri.len() == 3));
+            let letters: Vec<char> = entries
+                .iter()
+                .map(|entry| entry.uri.as_bytes()[0] as char)
+                .collect();
+            let mut sorted = letters.clone();
+            sorted.sort();
+            assert_eq!(letters, sorted, "drives sorted by letter");
+        } else {
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].uri, "/");
+            assert_eq!(entries[0].name, "/");
+        }
     }
 }

@@ -268,6 +268,9 @@
       {#if editorState.busy}
         <p class="text-xs opacity-70" data-testid="editor-opening">{t("editor.opening")}</p>
       {/if}
+      {#if editorState.error}
+        <p class="text-xs" style="color: var(--destructive)" data-testid="editor-error">{editorState.error}</p>
+      {/if}
     </div>
   {:else}
     <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label={t("editor.tab.editor")}>

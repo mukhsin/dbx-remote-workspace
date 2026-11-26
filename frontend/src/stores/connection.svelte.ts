@@ -27,8 +27,12 @@ function applyRow(row: SessionRow | undefined): void {
   if (row.error) connection.error = row.error;
 }
 
-/** Boot: learn which saved connection this workbench belongs to, then mirror
- * its current session state. Runs once; later clicks go through connect(). */
+/** Boot: learn which saved connection this workbench belongs to, mirror
+ * its current session state, and dial immediately — the workbench opens
+ * straight onto the dual-pane browser and the saved profile is the only
+ * dial target, so a manual connect screen adds nothing. A failure lands
+ * in connection.error (shown with a retry button); no silent empty state.
+ * Runs once; later clicks go through connect(). */
 export async function init(): Promise<void> {
   if (connection.initialized) return;
   connection.initialized = true;
@@ -42,6 +46,7 @@ export async function init(): Promise<void> {
     }
     connection.connectionId = id;
     applyRow(api.rowFor(await api.status(id), id));
+    if (connection.state !== SessionState.Connected) await connect();
   } catch (error) {
     connection.error = errorMessage(error);
     connection.state = SessionState.Failed;

@@ -23,6 +23,8 @@ import { filesFromClipboard } from "../lib/clipboardFiles";
 import { planHostFileDrop } from "../lib/hostFileDrop";
 import { usesInlineWrite } from "../services/transfer/constants";
 import { saveDownload } from "../services/download";
+import { LOCAL_ROOTS, joinLocalPath, normalizeLocalPath } from "../services/localPath";
+import { t } from "../lib/i18n";
 import { enqueueDownload, enqueueUpload } from "./transfer.svelte";
 import { connection } from "./connection.svelte";
 import * as sftp from "../services/sftp";
@@ -79,16 +81,26 @@ function setEditing(side: PaneSide, editing: PaneEditing | null): void {
 
 // ---- listing ----
 
+/** Side-aware path resolution: the remote lane stays POSIX (the U1
+ * normalizer), the local lane speaks desktop paths ("D:\Code") so Windows
+ * drives survive; empty input is the local roots view. */
+function resolvePaneDir(side: PaneSide, raw: string): string {
+  return side === "remote" ? resolveUploadDir(raw, paneOf(side).home || undefined) : normalizeLocalPath(raw);
+}
+
+async function listLocalPane(resolved: string): Promise<SftpEntry[]> {
+  const localFs = await resolveLocalFs();
+  return resolved === LOCAL_ROOTS ? localFs.roots() : localFs.list(resolved);
+}
+
 async function loadDir(side: PaneSide, path: string): Promise<void> {
   const pane = paneOf(side);
-  const resolved = resolveUploadDir(path, pane.home || undefined);
+  const resolved = resolvePaneDir(side, path);
   pane.loading = true;
   pane.error = "";
   try {
     const entries =
-      side === "remote"
-        ? (await sftp.sftpList(connectionId(), resolved)).entries
-        : await (await resolveLocalFs()).list(resolved);
+      side === "remote" ? (await sftp.sftpList(connectionId(), resolved)).entries : await listLocalPane(resolved);
     pane.path = resolved;
     pane.entries = entries;
     pane.selectedUri = "";
@@ -178,15 +190,19 @@ export async function commitEditing(side: PaneSide): Promise<void> {
   if (!editing) return;
   const name = editing.name.trim();
   if (!name || name.includes("/")) return;
-  const parent = resolveUploadDir(pane.path, pane.home || undefined);
+  const parent = resolvePaneDir(side, pane.path);
+  if (side === "local" && parent === LOCAL_ROOTS) {
+    pane.error = t("browser.error.noDirectory");
+    return;
+  }
   try {
     if (editing.mode === "mkdir") {
-      const path = joinUploadPath(parent, name);
+      const path = side === "remote" ? joinUploadPath(parent, name) : joinLocalPath(parent, name);
       if (side === "remote") await sftp.sftpMkdir(connectionId(), path);
       else await (await resolveLocalFs()).mkdir(path);
     } else {
       const source = editing.uri;
-      const target = joinUploadPath(parent, name);
+      const target = side === "remote" ? joinUploadPath(parent, name) : joinLocalPath(parent, name);
       if (side === "remote") await sftp.sftpRename(connectionId(), source, target);
       else await (await resolveLocalFs()).rename(source, target);
     }

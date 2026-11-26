@@ -2,7 +2,14 @@
   import { ArrowUp, File as FileIcon, Folder, Link2, RefreshCw } from "@lucide/svelte";
   import { t } from "../../lib/i18n";
   import type { SftpEntry } from "../../lib/types";
-  import { pathSegments, pathUpTo, parentPath } from "../../services/sftp";
+  import { parentPath, pathSegments, pathUpTo } from "../../services/sftp";
+  import {
+    LOCAL_ROOTS,
+    isWindowsPath,
+    localParentPath,
+    localPathUpTo,
+    localSegments,
+  } from "../../services/localPath";
   import {
     panes,
     activate,
@@ -20,8 +27,38 @@
   let { side, onentrymenu }: { side: PaneSide; onentrymenu: (entry: SftpEntry, x: number, y: number) => void } = $props();
 
   const pane = $derived(side === "remote" ? panes.remote : panes.local);
-  const crumbs = $derived(pathSegments(pane.path));
   const isActive = $derived(panes.active === side);
+
+  interface Crumb {
+    label: string;
+    path: string;
+  }
+
+  function posixCrumbs(path: string): Crumb[] {
+    return [{ label: "/", path: "/" }, ...pathSegments(path).map((segment, index) => ({ label: segment, path: pathUpTo(path, index + 1) }))];
+  }
+
+  /** Local breadcrumbs in the path's own OS shape: the drive crumb spells
+   * "D:\" and climbing past it lands on the roots listing ("This PC"), so
+   * other drives stay reachable; posix paths climb to the same view. */
+  function localCrumbs(path: string): Crumb[] {
+    if (path === LOCAL_ROOTS) return [{ label: t("browser.pane.roots"), path: LOCAL_ROOTS }];
+    if (isWindowsPath(path)) {
+      const segments = localSegments(path);
+      const driveRoot = localPathUpTo(path, 0);
+      return [
+        { label: driveRoot, path: driveRoot },
+        ...segments.slice(1).map((segment, index) => ({ label: segment, path: localPathUpTo(path, index + 1) })),
+      ];
+    }
+    return [{ label: "/", path: LOCAL_ROOTS }, ...localSegments(path).map((segment, index) => ({ label: segment, path: localPathUpTo(path, index + 1) }))];
+  }
+
+  const paneCrumbs = $derived(side === "local" ? localCrumbs(pane.path) : posixCrumbs(pane.path));
+
+  function parentOf(sideArg: PaneSide, path: string): string {
+    return sideArg === "local" ? localParentPath(path) : parentPath(path);
+  }
 
   function focus(node: HTMLElement): void {
     node.focus();
@@ -98,7 +135,7 @@
       class="rounded p-1.5 hover:opacity-80"
       style="background: var(--accent); color: var(--accent-foreground)"
       title={t("browser.toolbar.parent")}
-      onclick={() => void navigate(side, parentPath(pane.path))}
+      onclick={() => void navigate(side, parentOf(side, pane.path))}
     >
       <ArrowUp size={14} />
     </button>
@@ -113,10 +150,9 @@
   </div>
 
   <div class="flex flex-wrap items-center gap-1 text-xs" data-testid="breadcrumbs-{side}">
-    <button class="rounded px-1 hover:opacity-80" style="background: var(--muted)" onclick={() => void navigate(side, "/")}>/</button>
-    {#each crumbs as crumb, index (crumb)}
-      <button class="rounded px-1 hover:opacity-80" style="background: var(--muted)" onclick={() => void navigate(side, pathUpTo(pane.path, index + 1))}>
-        {crumb}
+    {#each paneCrumbs as crumb (crumb.path + crumb.label)}
+      <button class="rounded px-1 hover:opacity-80" style="background: var(--muted)" onclick={() => void navigate(side, crumb.path)}>
+        {crumb.label}
       </button>
     {/each}
   </div>

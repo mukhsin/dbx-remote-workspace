@@ -122,15 +122,18 @@ pub(crate) fn format_permissions(value: u32) -> String {
     format!("{:04o}", value & 0o7777)
 }
 
+/// Wire `uri` for one `sftp/list` entry: the plain absolute remote path.
+/// The frontend contract (ui lib/types.ts) hands `uri` straight back into
+/// `sftp/list`, `sftp/read` and the transfer lanes, so it must be the path
+/// itself — a URI scheme prefix here made every entry-derived operation
+/// target `/sftp:/…` and fail with no-such-file. A relative READDIR name is
+/// anchored to the root so the field stays an absolute handle.
 pub(crate) fn sftp_uri(path: &str) -> String {
-    format!(
-        "sftp:{}",
-        if path.starts_with('/') {
-            path.to_string()
-        } else {
-            format!("/{path}")
-        }
-    )
+    if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("/{path}")
+    }
 }
 
 /// `sftp/stat` response shape (sftp_ext.rs stat): lstat semantics, so a
@@ -274,9 +277,9 @@ mod tests {
 
     #[test]
     fn sftp_uri_keeps_absolute_paths_and_anchors_relative_ones() {
-        assert_eq!(sftp_uri("/var/log"), "sftp:/var/log");
-        assert_eq!(sftp_uri("var/log"), "sftp:/var/log");
-        assert_eq!(sftp_uri("/"), "sftp:/");
+        assert_eq!(sftp_uri("/var/log"), "/var/log");
+        assert_eq!(sftp_uri("var/log"), "/var/log");
+        assert_eq!(sftp_uri("/"), "/");
     }
 
     #[test]

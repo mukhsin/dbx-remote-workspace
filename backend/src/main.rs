@@ -128,6 +128,12 @@ impl Plugin {
                 .home()
                 .map(|path| json!({ "path": path }))
                 .map_err(to_plugin_error),
+            "local/roots" => {
+                let entries = self.local.roots();
+                let entries = serde_json::to_value(entries)
+                    .map_err(|error| PluginError::new(-32603, error.to_string()))?;
+                Ok(json!({ "entries": entries }))
+            }
             "local/list" => {
                 let path = required_string(&params, "path")?;
                 let entries = self.local.list(&path).map_err(to_plugin_error)?;

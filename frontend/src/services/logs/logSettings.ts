@@ -13,6 +13,8 @@ export interface LogSettings {
   sort: "asc" | "desc";
   parser: ParserChoice;
   customPattern: string;
+  /** Bottom detail panel height in px. */
+  detailHeight: number;
 }
 
 export const LOG_SETTINGS_DEFAULTS: LogSettings = {
@@ -20,11 +22,23 @@ export const LOG_SETTINGS_DEFAULTS: LogSettings = {
   sort: "asc",
   parser: "auto",
   customPattern: "",
+  detailHeight: 280,
 };
 
 const PARSERS: readonly ParserChoice[] = ["auto", "log4j", "json", "plain", "custom"];
 
-const store = createPluginKvStore(["logs.pageSize", "logs.sort", "logs.parser", "logs.customPattern"]);
+const store = createPluginKvStore(["logs.pageSize", "logs.sort", "logs.parser", "logs.customPattern", "logs.detailHeight"]);
+
+/** Detail panel drag range: tall enough to read, never the whole tab. */
+export const DETAIL_MIN_HEIGHT = 140;
+export const DETAIL_MAX_HEIGHT = 720;
+
+function detailHeightFrom(raw: string | null): number {
+  const value = raw === null ? NaN : Number(raw);
+  return Number.isFinite(value) && value >= DETAIL_MIN_HEIGHT && value <= DETAIL_MAX_HEIGHT
+    ? value
+    : LOG_SETTINGS_DEFAULTS.detailHeight;
+}
 
 function numberFrom(raw: string | null, fallback: number, min: number, max: number): number {
   const value = raw === null ? NaN : Number(raw);
@@ -50,6 +64,7 @@ export async function loadLogSettings(): Promise<LogSettings> {
     sort: store.getItem("logs.sort") === "desc" ? "desc" : "asc",
     parser: parserFrom(store.getItem("logs.parser")),
     customPattern: patternFrom(store.getItem("logs.customPattern")),
+    detailHeight: detailHeightFrom(store.getItem("logs.detailHeight")),
   };
 }
 
@@ -64,5 +79,13 @@ export function saveLogSettings(partial: Partial<LogSettings>): void {
   }
   if (partial.customPattern !== undefined && partial.customPattern.length <= 2048) {
     store.setItem("logs.customPattern", partial.customPattern);
+  }
+  if (
+    partial.detailHeight !== undefined &&
+    Number.isFinite(partial.detailHeight) &&
+    partial.detailHeight >= DETAIL_MIN_HEIGHT &&
+    partial.detailHeight <= DETAIL_MAX_HEIGHT
+  ) {
+    store.setItem("logs.detailHeight", String(partial.detailHeight));
   }
 }

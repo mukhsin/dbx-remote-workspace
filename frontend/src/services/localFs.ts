@@ -9,6 +9,8 @@ import type { SftpEntry, SftpEntryKind } from "../lib/types";
  *
  *   local/capabilities {}                          -> { canSaveLocal, downloadsDir }
  *   local/home     {}                              -> { path }
+ *   local/roots    {}                              -> { entries: SftpEntry[] }  (Windows drives:
+ *                      "C:\".. per existing letter; the single "/" elsewhere)
  *   local/list     { path }                        -> { entries: SftpEntry[] }  (same wire shape as sftp/list)
  *   local/mkdir    { path }                        -> { success }
  *   local/rename   { sourcePath, targetPath }      -> { success }
@@ -23,6 +25,10 @@ import type { SftpEntry, SftpEntryKind } from "../lib/types";
  */
 export interface DesktopLocalFileSystem {
   home(): Promise<string>;
+  /** Top of the "This PC" view: one entry per drive on Windows, the single
+   * "/" elsewhere. The pane lands here when the user climbs out of a drive
+   * root, so other drives (D:\…) stay reachable from the home directory. */
+  roots(): Promise<SftpEntry[]>;
   list(path: string): Promise<SftpEntry[]>;
   mkdir(path: string): Promise<void>;
   rename(sourcePath: string, targetPath: string): Promise<void>;
@@ -33,6 +39,7 @@ export interface DesktopLocalFileSystem {
 export function hostLocalFs(): DesktopLocalFileSystem {
   return {
     home: async () => (await invoke<{ path: string }>("local/home", {})).path,
+    roots: async () => (await invoke<{ entries: SftpEntry[] }>("local/roots", {})).entries,
     list: async (path) => (await invoke<{ entries: SftpEntry[] }>("local/list", { path })).entries,
     mkdir: async (path) => {
       await invoke("local/mkdir", { path });
@@ -253,6 +260,7 @@ export function createBrowserLocalFs(): DesktopLocalFileSystem {
 
   return {
     home: async () => "/",
+    roots: async () => [{ name: "/", uri: "/", kind: "directory" as const }],
     list: async (path) => {
       const dir = await directoryAt(path, false);
       const entries: SftpEntry[] = [];

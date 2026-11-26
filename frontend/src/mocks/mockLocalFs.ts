@@ -41,6 +41,7 @@ export function createMockLocalFs() {
         : { canSaveLocal: true, downloadsDir: HOME };
     }
     if (method === "local/home") return { path: HOME };
+    if (method === "local/roots") return { entries: [{ name: "/", uri: "/", kind: "directory" }] };
     if (method === "local/list") return { entries: tree.list(String(params.path ?? HOME)) };
     if (method === "local/mkdir") {
       tree.mkdir(String(params.path ?? ""));

@@ -356,59 +356,59 @@
     <p class="text-xs opacity-70" data-testid="logs-notice">{t(logsExplorer.notice as MessageKey)}</p>
   {/if}
 
-  <!-- List + opened-entry pane -->
-  <div class="flex min-h-0 flex-wrap items-start gap-2">
-    <div class="flex min-w-64 flex-col gap-1" style="flex: 1 1 28rem">
-      <EntryList />
-      {#if logsExplorer.listMode === "search"}
-        <div class="flex flex-wrap items-center gap-2 text-xs" data-testid="logs-pagination">
-          <button
-            class="rounded px-2 py-1 hover:opacity-90"
-            style="background: var(--accent); color: var(--accent-foreground)"
-            disabled={logsExplorer.page <= 1}
-            onclick={() => setPage(logsExplorer.page - 1)}
-          >
-            ‹ {t("logs.page.prev")}
-          </button>
-          <span class="opacity-80">
-            {t("logs.page.label")} {logsExplorer.page} {t("logs.page.of")} {pages} ·
-            {logsExplorer.total} {t("logs.list.entries")}
-          </span>
-          <button
-            class="rounded px-2 py-1 hover:opacity-90"
-            style="background: var(--accent); color: var(--accent-foreground)"
-            disabled={logsExplorer.page >= pages}
-            onclick={() => setPage(logsExplorer.page + 1)}
-          >
-            {t("logs.page.next")} ›
-          </button>
-          <label class="ml-auto flex items-center gap-1 opacity-70">
-            {t("logs.page.size")}
-            <select class="px-1 py-0.5" value={logsExplorer.pageSize} onchange={choosePageSize}>
-              {#each pageSizeOptions as size}
-                <option value={size}>{size}</option>
-              {/each}
-            </select>
-          </label>
-          <button
-            class="flex items-center gap-1 rounded px-2 py-1 hover:opacity-90"
-            style="background: {logsExplorer.sort === "asc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "asc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
-            aria-label="Sort ascending"
-            onclick={() => setSort("asc")}
-          >
-            <ArrowUp size={12} />
-          </button>
-          <button
-            class="flex items-center gap-1 rounded px-2 py-1 hover:opacity-90"
-            style="background: {logsExplorer.sort === "desc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "desc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
-            aria-label="Sort descending"
-            onclick={() => setSort("desc")}
-          >
-            <ArrowDown size={12} />
-          </button>
-        </div>
-      {/if}
-    </div>
-    <EntryDetail />
+  <!-- List, then the opened-entry detail below it: the detail panel spans
+       the full width and drags taller from its top edge, so reading a long
+       entry never means scrolling inside a narrow side box. -->
+  <div class="flex min-w-64 flex-col gap-1" style="flex: 1 1 28rem">
+    <EntryList />
+    {#if logsExplorer.listMode === "search"}
+      <div class="flex flex-wrap items-center gap-2 text-xs" data-testid="logs-pagination">
+        <button
+          class="rounded px-2 py-1 hover:opacity-90"
+          style="background: var(--accent); color: var(--accent-foreground)"
+          disabled={logsExplorer.page <= 1}
+          onclick={() => setPage(logsExplorer.page - 1)}
+        >
+          ‹ {t("logs.page.prev")}
+        </button>
+        <span class="opacity-80">
+          {t("logs.page.label")} {logsExplorer.page} {t("logs.page.of")} {pages} ·
+          {logsExplorer.total} {t("logs.list.entries")}
+        </span>
+        <button
+          class="rounded px-2 py-1 hover:opacity-90"
+          style="background: var(--accent); color: var(--accent-foreground)"
+          disabled={logsExplorer.page >= pages}
+          onclick={() => setPage(logsExplorer.page + 1)}
+        >
+          {t("logs.page.next")} ›
+        </button>
+        <label class="ml-auto flex items-center gap-1 opacity-70">
+          {t("logs.page.size")}
+          <select class="px-1 py-0.5" value={logsExplorer.pageSize} onchange={choosePageSize}>
+            {#each pageSizeOptions as size}
+              <option value={size}>{size}</option>
+            {/each}
+          </select>
+        </label>
+        <button
+          class="flex items-center gap-1 rounded px-2 py-1 hover:opacity-90"
+          style="background: {logsExplorer.sort === "asc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "asc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
+          aria-label="Sort ascending"
+          onclick={() => setSort("asc")}
+        >
+          <ArrowUp size={12} />
+        </button>
+        <button
+          class="flex items-center gap-1 rounded px-2 py-1 hover:opacity-90"
+          style="background: {logsExplorer.sort === "desc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "desc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
+          aria-label="Sort descending"
+          onclick={() => setSort("desc")}
+        >
+          <ArrowDown size={12} />
+        </button>
+      </div>
+    {/if}
   </div>
+  <EntryDetail />
 </section>
