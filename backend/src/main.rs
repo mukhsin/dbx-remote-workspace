@@ -6,6 +6,7 @@
 // original: the plugin-id suffix and the write-probe name are ours, and the
 // MCP/local-shell/telnet/serial/vnc/rdp boot branches are cut.
 
+mod logs;
 mod model;
 mod security;
 mod sessions;
