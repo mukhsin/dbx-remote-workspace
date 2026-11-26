@@ -1,0 +1,68 @@
+/**
+ * Log explorer preference persistence (FR-4.5/NFR-4.5) over the same host
+ * storage adapter the editor settings use. Every value validates per key
+ * and falls back to its default, so a corrupt store never breaks the tab.
+ */
+
+import { createPluginKvStore } from "@shared/pluginStorage";
+import { MAX_PAGE_SIZE } from "./constants";
+import type { ParserChoice } from "./types";
+
+export interface LogSettings {
+  pageSize: number;
+  sort: "asc" | "desc";
+  parser: ParserChoice;
+  customPattern: string;
+}
+
+export const LOG_SETTINGS_DEFAULTS: LogSettings = {
+  pageSize: 100,
+  sort: "asc",
+  parser: "auto",
+  customPattern: "",
+};
+
+const PARSERS: readonly ParserChoice[] = ["auto", "log4j", "json", "plain", "custom"];
+
+const store = createPluginKvStore(["logs.pageSize", "logs.sort", "logs.parser", "logs.customPattern"]);
+
+function numberFrom(raw: string | null, fallback: number, min: number, max: number): number {
+  const value = raw === null ? NaN : Number(raw);
+  return Number.isFinite(value) && value >= min && value <= max ? value : fallback;
+}
+
+function parserFrom(raw: string | null): ParserChoice {
+  return PARSERS.includes(raw as ParserChoice) ? (raw as ParserChoice) : LOG_SETTINGS_DEFAULTS.parser;
+}
+
+function patternFrom(raw: string | null): string {
+  return raw !== null && raw.length <= 2048 ? raw : LOG_SETTINGS_DEFAULTS.customPattern;
+}
+
+export async function loadLogSettings(): Promise<LogSettings> {
+  try {
+    await store.ready;
+  } catch {
+    return { ...LOG_SETTINGS_DEFAULTS };
+  }
+  return {
+    pageSize: numberFrom(store.getItem("logs.pageSize"), LOG_SETTINGS_DEFAULTS.pageSize, 1, MAX_PAGE_SIZE),
+    sort: store.getItem("logs.sort") === "desc" ? "desc" : "asc",
+    parser: parserFrom(store.getItem("logs.parser")),
+    customPattern: patternFrom(store.getItem("logs.customPattern")),
+  };
+}
+
+/** Invalid values are dropped; writes go through the same store tiers. */
+export function saveLogSettings(partial: Partial<LogSettings>): void {
+  if (partial.pageSize !== undefined && Number.isFinite(partial.pageSize) && partial.pageSize >= 1 && partial.pageSize <= MAX_PAGE_SIZE) {
+    store.setItem("logs.pageSize", String(partial.pageSize));
+  }
+  if (partial.sort !== undefined) store.setItem("logs.sort", partial.sort);
+  if (partial.parser !== undefined && PARSERS.includes(partial.parser)) {
+    store.setItem("logs.parser", partial.parser);
+  }
+  if (partial.customPattern !== undefined && partial.customPattern.length <= 2048) {
+    store.setItem("logs.customPattern", partial.customPattern);
+  }
+}

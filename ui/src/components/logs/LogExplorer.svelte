@@ -1,0 +1,414 @@
+<script lang="ts">
+  import { ArrowDown, ArrowUp, Download, Pause, Play, Radio, Square } from "@lucide/svelte";
+  import { t } from "../../lib/i18n";
+  import type { MessageKey } from "../../lib/i18n";
+  import { panes } from "../../stores/browser.svelte";
+  import {
+    logsExplorer,
+    initExplorer,
+    openLogFile,
+    runSearch,
+    setPage,
+    setPageSize,
+    setSort,
+    setParser,
+    addCondition,
+    removeCondition,
+    setConditionValue,
+    setJoin,
+    resetFilters,
+    quickTime,
+    startTail,
+    stopTail,
+    pauseTail,
+    resumeTail,
+    clearTail,
+    runExport,
+    cancelExport,
+    pageSizeOptions,
+    filtersActive,
+  } from "../../stores/logs.svelte";
+  import { saveLogSettings } from "../../services/logs/logSettings";
+  import { kindAvailable } from "../../services/logs/filterBuilder";
+  import { pageCount } from "../../services/logs/pagination";
+  import type { FilterKind, ParserChoice } from "../../services/logs/types";
+  import EntryList from "./EntryList.svelte";
+  import EntryDetail from "./EntryDetail.svelte";
+
+  // FR-4.13: auto-detect default; FR-4.17: the custom pattern rides from
+  // persisted settings and joins auto-detect on the backend.
+  const PARSERS: ParserChoice[] = ["auto", "log4j", "json", "plain", "custom"];
+  const LEVELS = ["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"];
+  const KIND_ORDER: FilterKind[] = ["keyword", "regex", "level", "timeFrom", "timeTo"];
+  const QUICK_MINUTES = [
+    { minutes: 5, key: "logs.quick.5m" },
+    { minutes: 15, key: "logs.quick.15m" },
+    { minutes: 60, key: "logs.quick.1h" },
+    { minutes: 1440, key: "logs.quick.24h" },
+  ] as const;
+
+  let addKind = $state<FilterKind | "">("");
+
+  $effect(() => {
+    void initExplorer();
+  });
+
+  const pages = $derived(pageCount(logsExplorer.total, logsExplorer.pageSize));
+  const availableKinds = $derived(KIND_ORDER.filter((kind) => kindAvailable(logsExplorer.conditions, kind)));
+  const tailRunning = $derived(
+    logsExplorer.tailStatus === "live" || logsExplorer.tailStatus === "paused" || logsExplorer.tailStatus === "starting",
+  );
+
+  function kindLabel(kind: FilterKind): string {
+    return t(`logs.filter.kind.${kind}` as MessageKey);
+  }
+
+  function addSelectedKind(): void {
+    if (addKind === "") return;
+    addCondition(addKind);
+    addKind = "";
+  }
+
+  function useSelectedRemoteFile(): void {
+    if (panes.remote.selectedUri !== "") logsExplorer.filePath = panes.remote.selectedUri;
+  }
+
+  function chooseParser(event: Event): void {
+    const parser = (event.currentTarget as HTMLSelectElement).value as ParserChoice;
+    setParser(parser);
+    saveLogSettings({ parser, customPattern: logsExplorer.customPattern });
+  }
+
+  function chooseCustomPattern(event: Event): void {
+    logsExplorer.customPattern = (event.currentTarget as HTMLInputElement).value;
+    saveLogSettings({ parser: logsExplorer.parser, customPattern: logsExplorer.customPattern });
+  }
+
+  function choosePageSize(event: Event): void {
+    setPageSize(Number((event.currentTarget as HTMLSelectElement).value));
+  }
+
+  function searchKeydown(event: KeyboardEvent): void {
+    if (event.key === "Enter") void openLogFile();
+  }
+
+  function statusKey(status: typeof logsExplorer.tailStatus): MessageKey {
+    return `logs.tail.status.${status}` as MessageKey;
+  }
+</script>
+
+<section class="flex flex-col gap-2 text-sm" data-testid="logs-explorer">
+  <!-- Open row -->
+  <div class="flex flex-wrap items-center gap-2">
+    <label class="text-xs opacity-70" for="logs-file-path">{t("logs.file.label")}</label>
+    <input
+      id="logs-file-path"
+      class="min-w-0 flex-1 px-2 py-1 font-mono text-xs"
+      bind:value={logsExplorer.filePath}
+      onkeydown={searchKeydown}
+      placeholder="/var/log/app.log"
+      data-testid="logs-file-path"
+    />
+    <button
+      class="rounded px-2.5 py-1 text-xs font-medium hover:opacity-90"
+      style="background: var(--primary); color: var(--primary-foreground)"
+      disabled={logsExplorer.opening || logsExplorer.filePath.trim() === ""}
+      onclick={() => void openLogFile()}
+      data-testid="logs-open"
+    >
+      {logsExplorer.opening ? t("logs.file.opening") : t("logs.file.open")}
+    </button>
+    <button
+      class="rounded px-2.5 py-1 text-xs hover:opacity-90"
+      style="background: var(--accent); color: var(--accent-foreground)"
+      disabled={panes.remote.selectedUri === ""}
+      onclick={useSelectedRemoteFile}
+    >
+      {t("logs.file.fromSelection")}
+    </button>
+  </div>
+
+  <!-- Parser row (FR-4.13/4.17) -->
+  <div class="flex flex-wrap items-center gap-2 text-xs">
+    <label class="opacity-70" for="logs-parser">{t("logs.parser.label")}</label>
+    <select id="logs-parser" class="px-2 py-1 text-xs" value={logsExplorer.parser} onchange={chooseParser}>
+      {#each PARSERS as parser}
+        <option value={parser}>{parser === "auto" ? t("logs.parser.auto") : parser}</option>
+      {/each}
+    </select>
+    {#if logsExplorer.parser === "custom"}
+      <input
+        class="min-w-0 flex-1 px-2 py-1 font-mono text-xs"
+        placeholder={t("logs.parser.customPattern")}
+        value={logsExplorer.customPattern}
+        onchange={chooseCustomPattern}
+        data-testid="logs-custom-pattern"
+      />
+    {/if}
+    {#if logsExplorer.detectedParser !== ""}
+      <span class="opacity-60">{t("logs.parser.detectedLabel")}: {logsExplorer.detectedParser}</span>
+    {/if}
+    {#if logsExplorer.fileStats}
+      <span class="opacity-60" data-testid="logs-file-stats">
+        {logsExplorer.fileStats.entries} {t("logs.list.entries")} ·
+        {logsExplorer.fileStats.continuationLines} {t("logs.detail.continuations")}
+      </span>
+    {/if}
+  </div>
+
+  <!-- Filter builder (FR-4.3..4.7) -->
+  <div class="flex flex-col gap-1.5 rounded border p-2" style="border-color: var(--border)">
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <select
+        class="px-2 py-1 text-xs"
+        bind:value={addKind}
+        onchange={addSelectedKind}
+        disabled={availableKinds.length === 0}
+        aria-label={t("logs.filter.addCondition")}
+        data-testid="logs-add-condition"
+      >
+        <option value="">{t("logs.filter.addCondition")}</option>
+        {#each availableKinds as kind}
+          <option value={kind}>{kindLabel(kind)}</option>
+        {/each}
+      </select>
+      {#if logsExplorer.conditions.length > 1}
+        <span class="opacity-70">{t("logs.filter.joinLabel")}</span>
+        <button
+          class="rounded px-2 py-1 font-medium hover:opacity-90"
+          style="background: {logsExplorer.join === "and" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.join === "and" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
+          onclick={() => setJoin("and")}>AND</button
+        >
+        <button
+          class="rounded px-2 py-1 font-medium hover:opacity-90"
+          style="background: {logsExplorer.join === "or" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.join === "or" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
+          onclick={() => setJoin("or")}>OR</button
+        >
+      {/if}
+      <span class="grow"></span>
+      <span class="opacity-70">{t("logs.quick.label")}:</span>
+      {#each QUICK_MINUTES as quick}
+        <button
+          class="rounded px-2 py-1 hover:opacity-90"
+          style="background: var(--accent); color: var(--accent-foreground)"
+          onclick={() => quickTime(quick.minutes)}
+        >
+          {t(quick.key)}
+        </button>
+      {/each}
+    </div>
+
+    {#each logsExplorer.conditions as condition (condition.id)}
+      <div class="flex flex-wrap items-center gap-2 text-xs" data-testid="logs-condition">
+        <span class="w-16 shrink-0 font-medium opacity-80">{kindLabel(condition.kind)}</span>
+        {#if condition.kind === "level"}
+          <select
+            class="px-2 py-1 text-xs"
+            value={condition.value}
+            onchange={(event) => setConditionValue(condition.id, (event.currentTarget as HTMLSelectElement).value)}
+          >
+            <option value="">{t("logs.level.all")}</option>
+            {#each LEVELS as level}
+              <option value={level}>{level}</option>
+            {/each}
+          </select>
+        {:else if condition.kind === "timeFrom" || condition.kind === "timeTo"}
+          <input
+            type="datetime-local"
+            class="px-2 py-1 text-xs"
+            value={condition.value}
+            onchange={(event) => setConditionValue(condition.id, (event.currentTarget as HTMLInputElement).value)}
+          />
+        {:else}
+          <input
+            class="min-w-0 flex-1 px-2 py-1 font-mono text-xs"
+            placeholder={condition.kind === "regex" ? t("logs.filter.regexPlaceholder") : t("logs.filter.keywordPlaceholder")}
+            value={condition.value}
+            onchange={(event) => setConditionValue(condition.id, (event.currentTarget as HTMLInputElement).value)}
+            data-testid="logs-condition-{condition.kind}"
+          />
+        {/if}
+        <button
+          class="rounded px-2 py-1 hover:opacity-90"
+          style="background: var(--accent); color: var(--accent-foreground)"
+          aria-label={kindLabel(condition.kind) + " ✕"}
+          onclick={() => removeCondition(condition.id)}
+        >
+          ✕
+        </button>
+      </div>
+    {/each}
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        class="rounded px-2.5 py-1 text-xs font-medium hover:opacity-90"
+        style="background: var(--primary); color: var(--primary-foreground)"
+        disabled={logsExplorer.filePath.trim() === "" || logsExplorer.searching}
+        onclick={() => {
+          logsExplorer.page = 1;
+          void runSearch();
+        }}
+        data-testid="logs-search"
+      >
+        {t("logs.filter.search")}
+      </button>
+      <button
+        class="rounded px-2.5 py-1 text-xs hover:opacity-90"
+        style="background: var(--accent); color: var(--accent-foreground)"
+        disabled={!filtersActive()}
+        onclick={resetFilters}
+      >
+        {t("logs.filter.reset")}
+      </button>
+      <span class="grow"></span>
+      <button
+        class="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium hover:opacity-90"
+        style="background: var(--primary); color: var(--primary-foreground)"
+        disabled={logsExplorer.exporting || logsExplorer.filePath.trim() === ""}
+        onclick={() => void runExport()}
+        data-testid="logs-export"
+      >
+        <Download size={13} /> {t("logs.export.button")}
+      </button>
+      {#if logsExplorer.exporting}
+        <button
+          class="rounded px-2 py-1 text-xs hover:opacity-90"
+          style="background: var(--accent); color: var(--accent-foreground)"
+          onclick={cancelExport}
+        >
+          {t("logs.export.cancel")}
+        </button>
+        <span class="text-xs opacity-70" data-testid="logs-export-progress">
+          {t("logs.export.exported")} {logsExplorer.exportLines}
+        </span>
+      {/if}
+    </div>
+  </div>
+
+  <!-- Tail controls (FR-4.1/4.12) -->
+  <div class="flex flex-wrap items-center gap-2 text-xs" data-testid="logs-tail-controls">
+    {#if tailRunning}
+      <button
+        class="flex items-center gap-1 rounded px-2.5 py-1 font-medium hover:opacity-90"
+        style="background: var(--destructive, #e5484d); color: var(--background, #131416)"
+        onclick={() => void stopTail()}
+        data-testid="logs-tail-stop"
+      >
+        <Square size={13} /> {t("logs.tail.stop")}
+      </button>
+      {#if logsExplorer.tailStatus === "paused"}
+        <button
+          class="flex items-center gap-1 rounded px-2.5 py-1 font-medium hover:opacity-90"
+          style="background: var(--primary); color: var(--primary-foreground)"
+          onclick={resumeTail}
+          data-testid="logs-tail-resume"
+        >
+          <Play size={13} /> {t("logs.tail.resume")}
+        </button>
+      {:else}
+        <button
+          class="flex items-center gap-1 rounded px-2.5 py-1 font-medium hover:opacity-90"
+          style="background: var(--accent); color: var(--accent-foreground)"
+          onclick={pauseTail}
+          disabled={logsExplorer.tailStatus !== "live"}
+          data-testid="logs-tail-pause"
+        >
+          <Pause size={13} /> {t("logs.tail.pause")}
+        </button>
+      {/if}
+    {:else}
+      <button
+        class="flex items-center gap-1 rounded px-2.5 py-1 font-medium hover:opacity-90"
+        style="background: var(--primary); color: var(--primary-foreground)"
+        disabled={logsExplorer.filePath.trim() === "" || logsExplorer.tailStatus === "starting"}
+        onclick={() => void startTail()}
+        data-testid="logs-tail-start"
+      >
+        <Radio size={13} /> {t("logs.tail.start")}
+      </button>
+    {/if}
+    <button
+      class="rounded px-2 py-1 hover:opacity-90"
+      style="background: var(--accent); color: var(--accent-foreground)"
+      onclick={clearTail}
+    >
+      {t("logs.tail.clear")}
+    </button>
+    <label class="flex items-center gap-1 opacity-80">
+      <input type="checkbox" bind:checked={logsExplorer.autoscroll} />
+      {t("logs.tail.autoscroll")}
+    </label>
+    <span
+      class="rounded px-2 py-0.5 font-medium"
+      style="background: {logsExplorer.tailStatus === "live" ? "var(--success, #2ea043)" : "var(--muted)"}; color: {logsExplorer.tailStatus === "live" ? "var(--background, #131416)" : "var(--foreground)"}"
+      data-testid="logs-tail-status"
+    >
+      {t(statusKey(logsExplorer.tailStatus))}
+    </span>
+  </div>
+
+  <!-- Notices and errors (NFR-4.3, S27) -->
+  {#if logsExplorer.error !== ""}
+    <p class="rounded px-2 py-1 text-xs" style="background: var(--destructive, #e5484d); color: var(--background, #131416)" data-testid="logs-error">
+      {logsExplorer.error}
+    </p>
+  {:else if logsExplorer.notice !== ""}
+    <p class="text-xs opacity-70" data-testid="logs-notice">{t(logsExplorer.notice as MessageKey)}</p>
+  {/if}
+
+  <!-- List + opened-entry pane -->
+  <div class="flex min-h-0 flex-wrap items-start gap-2">
+    <div class="flex min-w-64 flex-col gap-1" style="flex: 1 1 28rem">
+      <EntryList />
+      {#if logsExplorer.listMode === "search"}
+        <div class="flex flex-wrap items-center gap-2 text-xs" data-testid="logs-pagination">
+          <button
+            class="rounded px-2 py-1 hover:opacity-90"
+            style="background: var(--accent); color: var(--accent-foreground)"
+            disabled={logsExplorer.page <= 1}
+            onclick={() => setPage(logsExplorer.page - 1)}
+          >
+            ‹ {t("logs.page.prev")}
+          </button>
+          <span class="opacity-80">
+            {t("logs.page.label")} {logsExplorer.page} {t("logs.page.of")} {pages} ·
+            {logsExplorer.total} {t("logs.list.entries")}
+          </span>
+          <button
+            class="rounded px-2 py-1 hover:opacity-90"
+            style="background: var(--accent); color: var(--accent-foreground)"
+            disabled={logsExplorer.page >= pages}
+            onclick={() => setPage(logsExplorer.page + 1)}
+          >
+            {t("logs.page.next")} ›
+          </button>
+          <label class="ml-auto flex items-center gap-1 opacity-70">
+            {t("logs.page.size")}
+            <select class="px-1 py-0.5" value={logsExplorer.pageSize} onchange={choosePageSize}>
+              {#each pageSizeOptions as size}
+                <option value={size}>{size}</option>
+              {/each}
+            </select>
+          </label>
+          <button
+            class="flex items-center gap-1 rounded px-2 py-1 hover:opacity-90"
+            style="background: {logsExplorer.sort === "asc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "asc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
+            aria-label="Sort ascending"
+            onclick={() => setSort("asc")}
+          >
+            <ArrowUp size={12} />
+          </button>
+          <button
+            class="flex items-center gap-1 rounded px-2 py-1 hover:opacity-90"
+            style="background: {logsExplorer.sort === "desc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "desc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
+            aria-label="Sort descending"
+            onclick={() => setSort("desc")}
+          >
+            <ArrowDown size={12} />
+          </button>
+        </div>
+      {/if}
+    </div>
+    <EntryDetail />
+  </div>
+</section>

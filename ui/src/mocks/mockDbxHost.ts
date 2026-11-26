@@ -19,15 +19,18 @@ import type { DbxPluginApi, SessionRow, SessionState, ConnectionProfile } from "
 import { SessionState as State } from "../lib/types";
 import { createMockSftp, type MockBinaryEvent, type MockHostEvent } from "./mockSftp";
 import { createMockLocalFs } from "./mockLocalFs";
+import { createMockLogs } from "./mockLogs";
 
 const params = new URLSearchParams(location.search);
 const failAuth = params.get("err") === "authfail";
 const slowMs = Math.max(0, Number(params.get("slow")) || 0) * 1000;
 
 // M2 backends: in-memory remote SFTP (with real transfer lanes) and local
-// desktop FS, both behind the same window.dbxPlugin surface as the sidecar.
+// desktop FS; M4 adds the logs/* lane, all behind the same window.dbxPlugin
+// surface as the sidecar.
 const mockSftp = createMockSftp();
 const mockLocalFs = createMockLocalFs();
+const mockLogs = createMockLogs();
 
 const context = {
   connectionId: "mock-connection",
@@ -129,10 +132,12 @@ const invoke: DbxPluginApi["invoke"] = async <T = unknown>(method: string, paylo
   throw new Error(`[mockDbxHost] unimplemented method: ${method}`);
 };
 
-/** Full invoke: M1 lifecycle arms first, then the M2 sftp/* and local/* lanes. */
+/** Full invoke: M1 lifecycle arms first, then the M2 sftp/* and local/* lanes
+ * and the M4 logs/* lane. */
 const invokeAll: DbxPluginApi["invoke"] = async <T = unknown>(method: string, payload?: unknown) => {
   if (method.startsWith("sftp/")) return (await mockSftp.invoke(method, payload)) as T;
   if (method.startsWith("local/")) return (await mockLocalFs.invoke(method, payload)) as T;
+  if (method.startsWith("logs/")) return (await mockLogs.invoke(method, payload)) as T;
   return (await invoke(method, payload)) as T;
 };
 
@@ -144,7 +149,21 @@ export function installMockHost(): void {
       const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data instanceof Uint8Array ? data : new Uint8Array(data);
       return mockSftp.sendBinary(channel, bytes);
     },
-    onEvent: (listener) => mockSftp.onEvent(listener),
-    onBinary: (listener) => mockSftp.onBinary(listener),
+    onEvent: (listener) => {
+      const offSftp = mockSftp.onEvent(listener);
+      const offLogs = mockLogs.onEvent(listener);
+      return () => {
+        offSftp();
+        offLogs();
+      };
+    },
+    onBinary: (listener) => {
+      const offSftp = mockSftp.onBinary(listener);
+      const offLogs = mockLogs.onBinary(listener);
+      return () => {
+        offSftp();
+        offLogs();
+      };
+    },
   };
 }

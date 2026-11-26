@@ -3,6 +3,7 @@
   import StatusLine from "./components/connection/StatusLine.svelte";
   import FileBrowser from "./components/browser/FileBrowser.svelte";
   import EditorPane from "./components/editor/EditorPane.svelte";
+  import LogExplorer from "./components/logs/LogExplorer.svelte";
   import { t } from "./lib/i18n";
   import { connection } from "./stores/connection.svelte";
   import { SessionState } from "./lib/types";
@@ -11,7 +12,7 @@
 
   const connected = $derived(connection.state === SessionState.Connected);
 
-  let workbenchTab = $state<"files" | "editor">("files");
+  let workbenchTab = $state<"files" | "logs" | "editor">("files");
 
   // FR-2.2: a double-clicked remote plain file opens in the editor (and
   // switches tabs) instead of downloading; the hook is module-level so this
@@ -42,6 +43,16 @@
       </button>
       <button
         class="rounded px-2.5 py-1.5 text-xs font-medium hover:opacity-90"
+        style="background: {workbenchTab === "logs" ? "var(--primary)" : "var(--accent)"}; color: {workbenchTab === "logs" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
+        role="tab"
+        aria-selected={workbenchTab === "logs"}
+        data-testid="workbench-tab-logs"
+        onclick={() => (workbenchTab = "logs")}
+      >
+        {t("editor.tab.logs")}
+      </button>
+      <button
+        class="rounded px-2.5 py-1.5 text-xs font-medium hover:opacity-90"
         style="background: {workbenchTab === "editor" ? "var(--primary)" : "var(--accent)"}; color: {workbenchTab === "editor" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
         role="tab"
         aria-selected={workbenchTab === "editor"}
@@ -54,6 +65,8 @@
     <div class="mt-2">
       {#if workbenchTab === "files"}
         <FileBrowser />
+      {:else if workbenchTab === "logs"}
+        <LogExplorer />
       {:else}
         <EditorPane />
       {/if}
