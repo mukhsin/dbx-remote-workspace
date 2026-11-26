@@ -2,7 +2,7 @@
 
 Sumber: [percakapan ChatGPT](https://chatgpt.com/share/6b06aeb2-6afc-83ec-94cf-ba4fdc73ef93), disusun ulang sebagai dokumen requirement.
 
-Status: draft v1.5. Revisi v1.1 sampai v1.4 dari owner: urutan tab Files, Logs, Editor, UI dwibahasa, font editor default Google Sans Code, path input local ala FileZilla, auto-detect parser dengan JSON dan XML, custom parser regex, dan payload JSON/XML tampil terformat rapi. Revisi v1.5: koreksi faktual dari audit technical spike, hasil lengkap di AUDIT.md.
+Status: draft v1.6. Revisi v1.1 sampai v1.4 dari owner: urutan tab Files, Logs, Editor, UI dwibahasa, font editor default Google Sans Code, path input local ala FileZilla, auto-detect parser dengan JSON dan XML, custom parser regex, dan payload JSON/XML tampil terformat rapi. Revisi v1.5: koreksi faktual dari audit technical spike, hasil lengkap di AUDIT.md. Revisi v1.6: editor remote CodeMirror 6 menggantikan Monaco (keputusan owner 2026-11-26; alasan berbasis bukti di PLAN_M3 keputusan 1: worker Monaco berisiko di iframe opaque-origin, ukuran 3,75 MB min vs ~185 KB gzip CM6 pada build satu file yang selalu ter-parse, dan referensi terbukti memakai CM6).
 
 ## 1. Ringkasan
 
@@ -29,7 +29,7 @@ Satu plugin baru menggabungkan keduanya, menambah editor remote, dan memperbaiki
 | Tema | Token tema native DBX, terang dan gelap |
 | Frontend | Svelte 5 + TypeScript + Vite |
 | Styling | Tailwind CSS + shadcn-svelte, ikon Lucide |
-| Editor kode | Monaco Editor |
+| Editor kode | CodeMirror 6 |
 | Font editor | Google Sans Code sebagai default, bisa diganti di settings |
 | Backend | Rust + Tokio, native sidecar |
 | SSH/SFTP | russh, reuse implementasi dari referensi setelah audit |
@@ -69,7 +69,7 @@ Layout empat area: toolbar, browser local di kiri, browser remote di kanan, tran
 
 ### FR-3 Tab Editor, editor file remote
 
-- FR-3.1 Monaco Editor dengan syntax highlighting.
+- FR-3.1 Editor remote CodeMirror 6 dengan syntax highlighting.
 - FR-3.2 Multiple editor tabs.
 - FR-3.3 Line numbers dan find/replace.
 - FR-3.4 Save dan Save As langsung ke remote.
@@ -177,7 +177,7 @@ Catatan keamanan dari percakapan: sidecar berjalan dengan privilege user yang me
 
 Lapisan dari atas ke bawah:
 
-1. Plugin UI Svelte 5: Files dual-pane, Logs explorer, Editor Monaco.
+1. Plugin UI Svelte 5: Files dual-pane, Logs explorer, Editor CodeMirror 6.
 2. Platform abstraction: LocalFilesystem, RemoteFilesystem, Transfer, Editor, LogStream.
 3. DBX Plugin Host API, JSON-RPC, binary transport.
 4. Rust native sidecar: SSH manager, SFTP engine, log engine, session manager.
@@ -239,7 +239,7 @@ Ditunda ke pasca-MVP: stack trace grouping, multi-server comparison, visualisasi
 | --- | --- | --- |
 | M1 Foundation | Vendor SDK sidecar dan host-bridge helpers, setup plugin Svelte dan Rust, manifest dan workbench registration, integrasi RPC, SSH connection manager, authentication dan known_hosts, UI koneksi dasar | Bisa connect ke SSH server |
 | M2 SFTP File Manager | Abstraction filesystem local dan remote, dual-pane browser, drag-and-drop, upload dan download queue, progress dan cancellation, operasi file | Pengalaman FileZilla yang berfungsi |
-| M3 Remote Editor | Monaco, multiple tabs, syntax highlighting, save dan reload, conflict detection, encoding | Edit file konfigurasi dan source remote |
+| M3 Remote Editor | CodeMirror 6, multiple tabs, syntax highlighting, save dan reload, conflict detection, encoding | Edit file konfigurasi dan source remote |
 | M4 Log Viewer | Incremental reader, live tail, search dan regex, filter lanjutan, JSON parser, stack trace grouping, virtualized rendering | Log explorer MVP siap produksi |
 | M5 Cross-platform dan hardening | Integrasi Desktop dan Web/Docker, review permission, test performa, security testing, packaging | Plugin DBX yang bisa diinstall |
 
