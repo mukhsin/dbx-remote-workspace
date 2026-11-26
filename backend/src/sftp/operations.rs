@@ -9,12 +9,20 @@
 // write_bytes/commit_temporary_file with `.dbx-part` staging) is not ported —
 // this milestone has one write lane, the `sftp_write_path` mechanics with
 // the 1 MiB inline cap and `.dbx-upload` staging; the sudo ensure_writable
-// gate and the latin-1 raw byte lanes are cut; the write's
-// create/overwrite flags are cut because this milestone's `sftp/write`
-// contract carries neither, matching the reference's own `sftp/write` RPC
-// (always creates or atomically overwrites); the read truncation decision
-// and the root refusals are extracted into pure functions for unit tests,
-// with the reference's messages preserved.
+// gate is cut; the write's create/overwrite flags are cut because this
+// milestone's `sftp/write` contract carries neither, matching the
+// reference's own `sftp/write` RPC (always creates or atomically
+// overwrites); the read truncation decision and the root refusals are
+// extracted into pure functions for unit tests, with the reference's
+// messages preserved. U6 wires the latin-1 raw byte lanes back in for
+// mkdir/rename/delete (ssh.rs latin-1 branches) plus raw_delete_path /
+// raw_delete_tree (ssh.rs:12860-12899); `sftp/read` rides raw read_file and
+// `sftp/write` stays high-level only (ASCII staging names are the U3
+// design). Path-byte decoding is the whole-path `unescape_wire` — a
+// divergence from the reference's write_path_bytes (wire dir prefix +
+// latin1-encoded display last segment), because this milestone's wire
+// surface is the escaped form itself (self-consistent `%25` escaping), so
+// there is no display segment to re-encode.
 
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine as _;
@@ -22,8 +30,10 @@ use russh_sftp::protocol::{FileAttributes, FileType};
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _, AsyncWriteExt as _};
 use uuid::Uuid;
 
-use super::client::{sftp_error, SftpClient};
-use super::metadata::format_permissions;
+use super::client::{name_encoding, sftp_error, SftpClient};
+use super::metadata::{classify_raw_kind, format_permissions};
+use super::sftp_name::{join_raw_path, unescape_wire, NameEncoding};
+use super::sftp_raw::RawSftpClient;
 use crate::security::path_validation::normalize_remote_path;
 use crate::sessions::manager::SessionManager;
 use std::sync::Arc;
@@ -37,7 +47,11 @@ const MAX_INLINE_WRITE_SIZE: usize = 1024 * 1024;
 
 impl SftpClient {
     /// `sftp/mkdir` (reference: sftp/createDirectory) — one level; servers
-    /// reject an existing target.
+    /// reject an existing target. Latin-1 policy: the whole path is wire
+    /// form, unescaped to server bytes for the raw MKDIR; only a raw
+    /// establish failure falls back to the high-level path (an operation
+    /// error after establish propagates — the write already happened or the
+    /// server refused it, and re-running it could double-execute).
     pub(crate) async fn mkdir(
         &self,
         sessions: &SessionManager,
@@ -45,12 +59,23 @@ impl SftpClient {
         path: &str,
     ) -> Result<(), String> {
         let path = normalize_remote_path(path)?;
+        if name_encoding(sessions, connection_id) == NameEncoding::Latin1 {
+            match self.raw_session(sessions, connection_id).await {
+                Ok(mut raw) => return raw.client.mkdir(&unescape_wire(&path)).await,
+                Err(error) => {
+                    eprintln!("[sftp] raw byte mkdir unavailable, falling back: {error}");
+                }
+            }
+        }
         let session = self.session(sessions, connection_id).await?;
         let sftp = session.sftp.lock().await;
         sftp.create_dir(path).await.map_err(sftp_error)
     }
 
     /// `sftp/rename` — SFTP rename does not overwrite; targets must be free.
+    /// Latin-1 policy: source and target are both wire form, unescaped to
+    /// server bytes for the raw RENAME so non-UTF-8 bytes survive; only a
+    /// raw establish failure falls back.
     pub(crate) async fn rename(
         &self,
         sessions: &SessionManager,
@@ -60,6 +85,19 @@ impl SftpClient {
     ) -> Result<(), String> {
         let source = normalize_remote_path(source)?;
         let target = normalize_remote_path(target)?;
+        if name_encoding(sessions, connection_id) == NameEncoding::Latin1 {
+            match self.raw_session(sessions, connection_id).await {
+                Ok(mut raw) => {
+                    return raw
+                        .client
+                        .rename(&unescape_wire(&source), &unescape_wire(&target))
+                        .await
+                }
+                Err(error) => {
+                    eprintln!("[sftp] raw byte rename unavailable, falling back: {error}");
+                }
+            }
+        }
         let session = self.session(sessions, connection_id).await?;
         let sftp = session.sftp.lock().await;
         sftp.rename(source, target).await.map_err(sftp_error)
@@ -67,7 +105,10 @@ impl SftpClient {
 
     /// `sftp/delete` — symlinks are never followed (lstat decides), an
     /// empty directory removes with RMDIR, a tree needs `recursive`, and
-    /// the filesystem root is refused outright.
+    /// the filesystem root is refused outright. Latin-1 policy: the whole
+    /// path is wire form, unescaped to server bytes for the raw delete
+    /// (LSTAT dispatch mirrors the high-level one); only a raw establish
+    /// failure falls back.
     pub(crate) async fn delete(
         &self,
         sessions: &SessionManager,
@@ -77,6 +118,21 @@ impl SftpClient {
     ) -> Result<(), String> {
         let path = normalize_remote_path(path)?;
         reject_root(&path, false)?;
+        if name_encoding(sessions, connection_id) == NameEncoding::Latin1 {
+            match self.raw_session(sessions, connection_id).await {
+                Ok(mut raw) => {
+                    return raw_delete_path(
+                        &mut raw.client,
+                        &unescape_wire(&path),
+                        recursive,
+                    )
+                    .await
+                }
+                Err(error) => {
+                    eprintln!("[sftp] raw byte delete unavailable, falling back: {error}");
+                }
+            }
+        }
         let session = self.session(sessions, connection_id).await?;
         let metadata = session
             .sftp
@@ -101,6 +157,9 @@ impl SftpClient {
 
     /// `sftp/read` — up to `max_bytes` (default 256 KiB at the dispatch)
     /// from `offset`; reads max+1 bytes so the truncated flag is exact.
+    /// Latin-1 policy: the path is wire form, unescaped to server bytes for
+    /// the raw READ (the high-level client cannot even carry the bytes);
+    /// only a raw establish failure falls back.
     pub(crate) async fn read(
         &self,
         sessions: &SessionManager,
@@ -110,6 +169,25 @@ impl SftpClient {
         max_bytes: usize,
     ) -> Result<(Vec<u8>, bool), String> {
         let path = normalize_remote_path(path)?;
+        if name_encoding(sessions, connection_id) == NameEncoding::Latin1 {
+            match self.raw_session(sessions, connection_id).await {
+                Ok(mut raw) => {
+                    let data = raw
+                        .client
+                        .read_file(
+                            &unescape_wire(&path),
+                            offset,
+                            max_bytes.saturating_add(1) as u64,
+                        )
+                        .await
+                        .map_err(|error| format!("SFTP read failed: {error}"))?;
+                    return Ok(bounded_read(data, max_bytes));
+                }
+                Err(error) => {
+                    eprintln!("[sftp] raw byte read unavailable, falling back: {error}");
+                }
+            }
+        }
         let session = self.session(sessions, connection_id).await?;
         let mut file = session
             .sftp
@@ -252,6 +330,52 @@ async fn delete_directory_tree(
     }
     for directory in directories.into_iter().rev() {
         sftp.lock().await.remove_dir(directory).await.map_err(sftp_error)?;
+    }
+    Ok(())
+}
+
+/// Raw-packet deletion of one path: LSTAT decides the type, then REMOVE /
+/// RMDIR / recursive tree walk (reference ssh.rs:12860). The dispatch
+/// matches the high-level `delete`: READDIR attrs are lstat semantics, so a
+/// symlink inside a tree is REMOVE'd, never followed.
+async fn raw_delete_path(
+    client: &mut RawSftpClient,
+    raw_path: &[u8],
+    recursive: bool,
+) -> Result<(), String> {
+    let attrs = client.lstat(raw_path).await?;
+    match classify_raw_kind(attrs.permissions) {
+        "directory" if recursive => raw_delete_tree(client, raw_path).await,
+        "directory" => client.rmdir(raw_path).await,
+        _ => client.remove(raw_path).await,
+    }
+}
+
+/// Raw recursive delete: post-order (files first, then directories), one
+/// serial channel, `.`/`..` skipped (reference ssh.rs:12875).
+async fn raw_delete_tree(client: &mut RawSftpClient, root: &[u8]) -> Result<(), String> {
+    // Same root guard as delete_directory_tree: the caller refuses "/", this
+    // backs it up.
+    if root == b"/" {
+        return Err("Refusing to recursively delete the filesystem root".to_string());
+    }
+    let mut pending = vec![root.to_vec()];
+    let mut directories = Vec::new();
+    while let Some(directory) = pending.pop() {
+        directories.push(directory.clone());
+        for entry in client.readdir(&directory).await? {
+            if entry.name.as_slice() == b"." || entry.name.as_slice() == b".." {
+                continue;
+            }
+            let child = join_raw_path(&directory, &entry.name);
+            match classify_raw_kind(entry.attrs.permissions) {
+                "directory" => pending.push(child),
+                _ => client.remove(&child).await?,
+            }
+        }
+    }
+    for directory in directories.into_iter().rev() {
+        client.rmdir(&directory).await?;
     }
     Ok(())
 }

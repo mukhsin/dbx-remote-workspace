@@ -899,3 +899,53 @@
 [s6]    local temp deleted: C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\fixtures\s6b.bin
 [s6] RESULT s6 PASS — round-trip ok: 1048576B sha256=37fbdabf39b625e5... finish→completed 49ms
 # flag verification PASS: --chunk-size 65536 on s6 -> frames=16 largestFrame=65544B (64 KiB + 8B offset), negotiated cap 262144B tetap tercatat, sha256 equal, round-trip PASS.
+===== scenario s11 (latin-1 raw byte lane: non-UTF-8 file name) =====
+> node e2e/driver.mjs s11 --data-dir %TEMP%\e2e-m2\data\s11 --password-file %TEMP%\e2e-m2\creds\password.txt --username e2e >> e2e\evidence\m2-scenarios.log 2>&1
+# Sidecar rebuilt from the U6 working tree (backend/src/sftp/sftp_name.rs + sftp_raw.rs, uncommitted): the scenario pins external_config.sftp_name_encoding=latin1 on the connection profile itself, and the byte name is created via podman exec (busybox printf octal escape + xargs touch, so no quoting layer sees the name as text).
+[s11] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s11] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (74ms)
+[s11]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s11]    policy: external_config.sftp_name_encoding=latin1 (raw byte lane)
+[s11] -> 2 connection/connect {"connection":{"id":"e2e-s11","name":"e2e s11","host":"127.0.0.1","port":2222,"username":"e2e","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15,"sftp_name_encoding":"latin1"},"connection_secrets":{"password":"<redacted>"}}}
+[s11] <- 2 connection/connect ok {"success":true} (1ms)
+[s11] -> 3 ssh/connect {"connectionId":"e2e-s11"}
+[s11] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s11","createdAt":1795656885,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s11","port":2222,"state":"connected","username":"e2e"} (170ms)
+[s11] -> 4 sftp/delete {"connectionId":"e2e-s11","path":"/tmp/e2e-m2/s11","recursive":true}
+[s11] <- 4 sftp/delete ERROR SFTP raw lstat failed with status 2 (6ms)
+[s11]    pre-clean: /tmp/e2e-m2/s11 absent (SFTP raw lstat failed with status 2)
+[s11] -> 5 sftp/mkdir {"connectionId":"e2e-s11","path":"/tmp"}
+[s11] <- 5 sftp/mkdir ERROR SFTP raw mkdir failed with status 4 (5ms)
+[s11] -> 6 sftp/stat {"connectionId":"e2e-s11","path":"/tmp"}
+[s11] <- 6 sftp/stat ok {"group":null,"groupGid":null,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795656770,"owner":null,"ownerName":null,"ownerUid":null,"path":"/tmp","size":4096} (4ms)
+[s11]    mkdir /tmp: already exists
+[s11] -> 7 sftp/mkdir {"connectionId":"e2e-s11","path":"/tmp/e2e-m2"}
+[s11] <- 7 sftp/mkdir ERROR SFTP raw mkdir failed with status 4 (5ms)
+[s11] -> 8 sftp/stat {"connectionId":"e2e-s11","path":"/tmp/e2e-m2"}
+[s11] <- 8 sftp/stat ok {"group":null,"groupGid":null,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795656842,"owner":null,"ownerName":null,"ownerUid":null,"path":"/tmp/e2e-m2","size":4096} (3ms)
+[s11]    mkdir /tmp/e2e-m2: already exists
+[s11] -> 9 sftp/mkdir {"connectionId":"e2e-s11","path":"/tmp/e2e-m2/s11"}
+[s11] <- 9 sftp/mkdir ok {"success":true} (4ms)
+[s11]    setup: podman exec created the byte name; container ls bytes: 6e 61 e4 76 65 2e 74 78 74 0a
+[s11] -> 10 sftp/list {"connectionId":"e2e-s11","path":"/tmp/e2e-m2/s11"}
+[s11] <- 10 sftp/list ok {"entries":[{"contentType":"text/plain","kind":"file","lossy":true,"modifiedAt":1795656886,"name":"na%E4ve.txt","permissions":"0644","size":0,"uri":"sftp:/tmp/e2e-m2/s11/na%E4ve.txt"}]} (7ms)
+[s11]    evidence: listed name=na%E4ve.txt lossy=true uri=sftp:/tmp/e2e-m2/s11/na%E4ve.txt
+[s11] -> 11 sftp/stat {"connectionId":"e2e-s11","path":"/tmp/e2e-m2/s11/na%E4ve.txt"}
+[s11] <- 11 sftp/stat ok {"group":null,"groupGid":null,"groupName":null,"kind":"file","mode":"0644","modifiedAt":1795656886,"owner":null,"ownerName":null,"ownerUid":null,"path":"/tmp/e2e-m2/s11/na%E4ve.txt","size":0} (3ms)
+[s11] -> 12 sftp/read {"connectionId":"e2e-s11","path":"/tmp/e2e-m2/s11/na%E4ve.txt"}
+[s11] <- 12 sftp/read ok {"dataBase64":"","truncated":false} (4ms)
+[s11] -> 13 sftp/rename {"connectionId":"e2e-s11","sourcePath":"/tmp/e2e-m2/s11/na%E4ve.txt","targetPath":"/tmp/e2e-m2/s11/renamed%E4ve.txt"}
+[s11] <- 13 sftp/rename ok {"success":true} (3ms)
+[s11] -> 14 sftp/list {"connectionId":"e2e-s11","path":"/tmp/e2e-m2/s11"}
+[s11] <- 14 sftp/list ok {"entries":[{"contentType":"text/plain","kind":"file","lossy":true,"modifiedAt":1795656886,"name":"renamed%E4ve.txt","permissions":"0644","size":0,"uri":"sftp:/tmp/e2e-m2/s11/renamed%E4ve.txt"}]} (4ms)
+[s11] -> 15 sftp/stat {"connectionId":"e2e-s11","path":"/tmp/e2e-m2/s11/renamed%E4ve.txt"}
+[s11] <- 15 sftp/stat ok {"group":null,"groupGid":null,"groupName":null,"kind":"file","mode":"0644","modifiedAt":1795656886,"owner":null,"ownerName":null,"ownerUid":null,"path":"/tmp/e2e-m2/s11/renamed%E4ve.txt","size":0} (3ms)
+[s11]    evidence: renamed name=renamed%E4ve.txt lossy=true
+[s11] -> 16 sftp/delete {"connectionId":"e2e-s11","path":"/tmp/e2e-m2/s11/renamed%E4ve.txt"}
+[s11] <- 16 sftp/delete ok {"success":true} (3ms)
+[s11] -> 17 sftp/stat {"connectionId":"e2e-s11","path":"/tmp/e2e-m2/s11/renamed%E4ve.txt"}
+[s11] <- 17 sftp/stat ERROR SFTP stat failed: SFTP raw lstat failed with status 2 (3ms)
+[s11]    evidence: byte name removed (-32000: SFTP stat failed: SFTP raw lstat failed with status 2)
+[s11] -> 18 sftp/delete {"connectionId":"e2e-s11","path":"/tmp/e2e-m2/s11","recursive":true}
+[s11] <- 18 sftp/delete ok {"success":true} (6ms)
+[s11] cleanup: /tmp/e2e-m2/s11 deleted (6ms)
+[s11] RESULT s11 PASS — latin-1 byte lane ok: nama=na%E4ve.txt lossy=true tanpa U+FFFD; stat/read/rename/delete meng-target bentuk escaped

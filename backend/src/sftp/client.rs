@@ -10,7 +10,10 @@
 // preferences-backed legacy-compat switch and its one-time hint are cut
 // (the non-compat config is always used) until a preference surface
 // exists; each operation holds a transport-lease guard so a concurrent
-// ssh/disconnect is a plain decrement, never a panic.
+// ssh/disconnect is a plain decrement, never a panic. U6 adds the raw
+// byte-lane seam (raw_session + the profile's name-encoding lookup): the
+// raw-packet client of the reference (ssh.rs:5575) rides the same transport
+// lease, one shot per operation.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -19,6 +22,8 @@ use russh::client::Handle;
 use russh_sftp::client::{Config as SftpConfig, SftpSession};
 use tokio::sync::Mutex as AsyncMutex;
 
+use super::sftp_name::NameEncoding;
+use super::sftp_raw::{RawSftp, RawSftpClient};
 use crate::sessions::manager::{SessionManager, SharedTransportLease};
 use crate::ssh::connection::SshClient;
 
@@ -158,6 +163,31 @@ impl SftpClient {
     }
 }
 
+/// The connection's name-encoding policy (U6). A connection with no stored
+/// profile defaults to auto: the session lookup that follows in every lane
+/// is the authoritative gate and fails with the familiar "No active SSH
+/// session" message, so this only ever softens the error text, never the
+/// behavior.
+pub(crate) fn name_encoding(
+    sessions: &SessionManager,
+    connection_id: &str,
+) -> NameEncoding {
+    sessions
+        .profile(connection_id)
+        .map(|profile| profile.name_encoding)
+        .unwrap_or(NameEncoding::Auto)
+}
+
+/// A raw-packet v3 client plus the lease guard keeping its transport alive
+/// for the whole operation. One-shot by design: every raw-lane operation
+/// opens and drops its own channel (the reference caches a raw client only
+/// for the download hot path, which stays on the high-level client in this
+/// milestone).
+pub(crate) struct RawSession {
+    pub(crate) guard: LeaseGuard,
+    pub(crate) client: RawSftpClient,
+}
+
 /// An SFTP session plus the lease guard keeping its transport alive. The
 /// caller locks `sftp` for each operation, exactly like the reference's
 /// `Arc<AsyncMutex<SftpSession>>` slot.
@@ -189,6 +219,40 @@ async fn open_sftp_channel(
         .map_err(sftp_error)?,
     ));
     Ok(sftp)
+}
+
+impl SftpClient {
+    /// Opens a dedicated sftp-subsystem channel and hand-shakes the raw v3
+    /// packet client on it (the reference's `raw_sftp_client`,
+    /// ssh.rs:5575). The transport lease is retained for the operation's
+    /// whole lifetime, so a concurrent `ssh/disconnect` stays a plain
+    /// decrement.
+    pub(crate) async fn raw_session(
+        &self,
+        sessions: &SessionManager,
+        connection_id: &str,
+    ) -> Result<RawSession, String> {
+        let lease = sessions
+            .transport_lease(connection_id)
+            .await
+            .ok_or_else(|| {
+                format!("No active SSH session exists for connection {connection_id}")
+            })?;
+        let channel = lease
+            .target()
+            .channel_open_session()
+            .await
+            .map_err(|error| format!("Failed to open SFTP channel: {error}"))?;
+        channel
+            .request_subsystem(true, "sftp")
+            .await
+            .map_err(|error| format!("Failed to start SFTP: {error}"))?;
+        let client = RawSftp::init(channel.into_stream()).await?;
+        Ok(RawSession {
+            guard: LeaseGuard::new(&lease),
+            client,
+        })
+    }
 }
 
 /// Holds one extra use of a connection's transport for the duration of one

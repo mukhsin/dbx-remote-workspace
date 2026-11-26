@@ -8,10 +8,16 @@
 // fixture supports (the provisioning defect behind the unused password.txt
 // is recorded in the M2 U2 report). Each test works inside its own
 // `/tmp/e2e-m2/u2-<unique>/` directory created through SFTP and removes it
-// again at the end.
+// again at the end. The U6 test additionally shells into the container
+// (`podman exec`, the container is Alpine busybox) to create a file whose
+// name carries a raw non-UTF-8 byte — exactly the case the high-level
+// client cannot even see.
+
+use std::process::Output;
 
 use super::container_env::{
-    cleanup, env_with_key, mkdirs, unique_work_root, CONNECTION_ID,
+    cleanup, env_with_key, env_with_key_and_name_encoding, mkdirs, unique_work_root,
+    CONNECTION_ID, CONTAINER_NAME,
 };
 
 #[tokio::test]
@@ -406,6 +412,134 @@ async fn write_round_trips_atomically_overwrites_and_enforces_the_cap() {
         leftovers.iter().all(|entry| !entry.name.contains(".dbx-upload-")),
         "staging files must be cleaned up: {:?}",
         leftovers.iter().map(|entry| &entry.name).collect::<Vec<_>>()
+    );
+    cleanup(&env, &root).await;
+}
+
+// ---------------------------------------------------------------------------
+// U6 — latin-1 raw byte lanes over a real non-UTF-8 name (S11's backend face)
+// ---------------------------------------------------------------------------
+
+/// Creates a file whose name carries a raw byte through the container shell:
+/// busybox printf interprets the octal escape and xargs hands the byte name
+/// to touch, so no quoting layer ever sees the name as text.
+async fn create_raw_byte_file(dir: &str, printf_name: &str) -> Result<Output, String> {
+    tokio::process::Command::new("podman")
+        .args([
+            "exec",
+            CONTAINER_NAME,
+            "sh",
+            "-c",
+            &format!("cd {dir} && printf '{printf_name}' | xargs touch"),
+        ])
+        .output()
+        .await
+        .map_err(|error| format!("podman exec failed: {error}"))
+}
+
+#[tokio::test]
+#[ignore]
+async fn latin1_lane_lists_operates_and_cleans_a_raw_byte_name() {
+    let env = env_with_key_and_name_encoding("latin1")
+        .await
+        .expect("container env");
+    let root = unique_work_root("u6");
+    mkdirs(&env, &root).await.expect("work root");
+
+    // The byte name exists only inside the container: `na<E4>ve.txt`, one
+    // raw 0xE4 byte that the high-level client would surface as U+FFFD.
+    let created = create_raw_byte_file(&root, "na\\344ve.txt")
+        .await
+        .expect("podman exec");
+    assert!(
+        created.status.success(),
+        "podman exec failed: {}",
+        String::from_utf8_lossy(&created.stderr)
+    );
+
+    // list: the escaped wire form with lossy, no U+FFFD anywhere.
+    let entries = env
+        .client
+        .list(&env.sessions, CONNECTION_ID, &root)
+        .await
+        .expect("list raw bytes");
+    let wire = serde_json::to_string(&entries).expect("serialize listing");
+    assert!(!wire.contains('\u{FFFD}'), "no U+FFFD may reach the JSON: {wire}");
+    let listed = entries
+        .iter()
+        .find(|entry| entry.name == "na%E4ve.txt")
+        .expect("escaped name in listing");
+    assert!(listed.lossy, "the escape-rendered name must carry lossy: {listed:?}");
+    assert_eq!(listed.kind, "file");
+
+    // stat through the escaped form.
+    let escaped = format!("{root}/na%E4ve.txt");
+    let stat = env
+        .client
+        .stat(&env.sessions, CONNECTION_ID, &escaped)
+        .await
+        .expect("stat escaped");
+    assert_eq!(stat["kind"], "file");
+    let stat_text = stat.to_string();
+    assert!(
+        !stat_text.contains('\u{FFFD}'),
+        "stat JSON must stay clean: {stat_text}"
+    );
+
+    // read the empty file through the escaped form.
+    let (data, truncated) = env
+        .client
+        .read(&env.sessions, CONNECTION_ID, &escaped, 0, 64 * 1024)
+        .await
+        .expect("read escaped");
+    assert!(data.is_empty());
+    assert!(!truncated);
+
+    // rename (escaped source -> escaped target) keeps the raw byte
+    // round-tripping.
+    let renamed_path = format!("{root}/renamed%E4ve.txt");
+    env.client
+        .rename(&env.sessions, CONNECTION_ID, &escaped, &renamed_path)
+        .await
+        .expect("raw rename");
+    assert!(
+        env.client
+            .stat(&env.sessions, CONNECTION_ID, &escaped)
+            .await
+            .is_err(),
+        "old name must be gone"
+    );
+    let (data, _) = env
+        .client
+        .read(&env.sessions, CONNECTION_ID, &renamed_path, 0, 64 * 1024)
+        .await
+        .expect("read renamed");
+    assert!(data.is_empty());
+    let entries = env
+        .client
+        .list(&env.sessions, CONNECTION_ID, &root)
+        .await
+        .expect("relist");
+    let listed = entries
+        .iter()
+        .find(|entry| entry.name == "renamed%E4ve.txt")
+        .expect("renamed raw name lists escaped");
+    assert!(
+        listed.lossy,
+        "renamed raw name stays lossy-marked: {listed:?}"
+    );
+
+    // delete through the escaped form, then the tree through the raw lane.
+    env.client
+        .delete(&env.sessions, CONNECTION_ID, &renamed_path, false)
+        .await
+        .expect("raw delete");
+    assert!(
+        env.client
+            .stat(&env.sessions, CONNECTION_ID, &renamed_path)
+            .await
+            .is_err(),
+        "deleted name must be gone"
     );
     cleanup(&env, &root).await;
 }

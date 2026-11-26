@@ -36,5 +36,12 @@ lokal), `--remote-path` (default `/tmp/e2e-m2/<scenario>/fixture.bin`),
 `s5` browse (list terurut dirs-first, stat), `s6` round-trip 1 MiB, `s7` 16 MiB
 (dengan bukti finish non-blocking dari timestamp), `s8` cancel mid-push
 (`.part` terbersihkan), `s9` rename/delete + negatif, `s10` kebijakan tulis
-inline 1 MiB. Setiap skenario membersihkan subtree remote-nya via `sftp/delete`
-dan fixture lokalnya; bukti: `e2e/evidence/m2-scenarios.log`.
+inline 1 MiB, `s11` jalur latin-1 byte non-UTF-8 (skenario sendiri mem-pin
+`external_config.sftp_name_encoding=latin1` di profil koneksi: nama file ber-byte
+0xE4 dibuat via `podman exec` — busybox `printf` escape oktal + `xargs touch`,
+butuh container `openssh-e2e`, flag `--container` untuk menimpa — lalu
+`sftp/list` menampilkan bentuk escaped deterministik `na%E4ve.txt` dengan
+`lossy: true` tanpa U+FFFD, dan `stat`/`read`/`rename`/`delete` meng-target
+bentuk escaped; nama hasil rename tetap round-trip). Setiap skenario
+membersihkan subtree remote-nya via `sftp/delete` dan fixture lokalnya;
+bukti: `e2e/evidence/m2-scenarios.log`.

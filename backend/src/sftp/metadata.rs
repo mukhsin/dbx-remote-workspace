@@ -1,16 +1,22 @@
 // Entry metadata shaping, extracted from jinpy666/dbx-plugin-ssh
 // backend/src/model.rs (SftpEntry), backend/src/ssh.rs (classify_entry_kind,
-// content_type_for_path, format_permissions, the dirs-first sort) and
-// backend/src/sftp_ext.rs (the stat response shape). All MIT,
-// Copyright (c) 2026 jinpy.he. Modified from original: the latin-1 `lossy`
-// flag (sftp_name territory, U6) is cut from SftpEntry, and owner/group
-// keep the reference's `includeOwner=false` defaults because this
-// milestone's `sftp/list` contract has no includeOwner parameter and the
-// `ls -l` name enrichment needs an exec lane M1 does not provide.
+// content_type_for_path, format_permissions, the dirs-first sort,
+// classify_raw_kind) and backend/src/sftp_ext.rs (the stat response shape).
+// All MIT, Copyright (c) 2026 jinpy.he. Modified from original: the latin-1
+// `lossy` flag was cut in U2 and is re-added in U6 — under the decided wire
+// contract it marks names whose surface form is the `%XX` escape rendering
+// (raw lane) or whose bytes the high-level lane already lost to U+FFFD
+// replacement; owner/group keep the reference's `includeOwner=false`
+// defaults because this milestone's `sftp/list` contract has no
+// includeOwner parameter and the `ls -l` name enrichment needs an exec lane
+// M1 does not provide; the raw-lane stat response (raw_stat_json) is this
+// repo's shaping of the reference's sftp_ext::stat raw branch.
 
 use russh_sftp::protocol::{FileAttributes, FileType};
 use serde::Serialize;
 use serde_json::{json, Value};
+
+use super::sftp_raw::RawAttrs;
 
 /// One `sftp/list` entry on the wire. Field names and skip rules mirror the
 /// reference's model.rs serialization: absent metadata stays absent so the
@@ -36,6 +42,12 @@ pub(crate) struct SftpEntry {
     pub(crate) owner: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) group: Option<String>,
+    /// The shown name is not the server's name (U6): the raw lane escaped
+    /// non-UTF-8 bytes as `%XX`, or the high-level lane's lossy decode left
+    /// U+FFFD behind. Absent (false) stays off the wire like the other
+    /// default fields.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) lossy: bool,
 }
 
 /// Directories before files, then case-insensitive names (ssh.rs:5480).
@@ -72,6 +84,22 @@ pub(crate) fn classify_entry_kind(file_type: FileType) -> &'static str {
         FileType::Dir => "directory",
         FileType::Symlink => "symlink",
         FileType::Other => "file",
+    }
+}
+
+/// The raw-packet lane's kind decision, from the v3 attrs' POSIX type bits
+/// (reference ssh.rs:13376). Attrs without permissions (non-standard server)
+/// degrade to `file` — the same "unknown renders as a file" semantics the
+/// high-level classifier applies to `FileType::Other`, so a plain file is
+/// never rendered as a directory.
+pub(crate) fn classify_raw_kind(permissions: Option<u32>) -> &'static str {
+    let Some(mode) = permissions else {
+        return "file";
+    };
+    match mode & 0o170000 {
+        0o040000 => "directory",
+        0o120000 => "symlink",
+        _ => "file",
     }
 }
 
@@ -144,6 +172,27 @@ pub(crate) fn stat_json(path: &str, metadata: &FileAttributes) -> Value {
     })
 }
 
+/// `sftp/stat` response for the raw lane (reference sftp_ext::stat latin-1
+/// branch): attrs come from v3 STAT/LSTAT packets, which carry no uid/gid,
+/// and the shell name lookup is cut in this milestone, so the owner columns
+/// stay null. The `path` field echoes the wire (escaped) form so the caller
+/// can keep operating on the same name surface.
+pub(crate) fn raw_stat_json(path: &str, attrs: &RawAttrs) -> Value {
+    json!({
+        "path": path,
+        "kind": classify_raw_kind(attrs.permissions),
+        "size": attrs.size,
+        "modifiedAt": attrs.mtime.map(u64::from),
+        "mode": attrs.permissions.map(format_permissions),
+        "owner": Option::<String>::None,
+        "group": Option::<String>::None,
+        "ownerName": Option::<String>::None,
+        "ownerUid": Option::<u32>::None,
+        "groupName": Option::<String>::None,
+        "groupGid": Option::<u32>::None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,6 +208,7 @@ mod tests {
             content_type: None,
             owner: None,
             group: None,
+            lossy: false,
         }
     }
 
@@ -276,5 +326,56 @@ mod tests {
         // deliberately degrades the same bits to "file").
         let other = FileAttributes::default();
         assert_eq!(stat_json("/devthing", &other)["kind"], "other");
+    }
+
+    #[test]
+    fn lossy_is_absent_when_false_and_true_when_marked() {
+        // Clean names keep the wire unchanged: no `lossy` key at all.
+        let clean = serde_json::to_value(entry("hello.txt", "file")).unwrap();
+        assert!(clean.get("lossy").is_none(), "{clean}");
+        // A marked entry serializes the flag for the UI hint.
+        let mut marked = entry("caf%E9.txt", "file");
+        marked.lossy = true;
+        let marked = serde_json::to_value(marked).unwrap();
+        assert_eq!(marked["lossy"], true, "{marked}");
+    }
+
+    #[test]
+    fn raw_kinds_read_the_v3_type_bits() {
+        assert_eq!(classify_raw_kind(Some(0o100_644)), "file");
+        assert_eq!(classify_raw_kind(Some(0o040_755)), "directory");
+        assert_eq!(classify_raw_kind(Some(0o120_777)), "symlink");
+        // No permissions in attrs: degrade to file, never to a directory.
+        assert_eq!(classify_raw_kind(None), "file");
+    }
+
+    #[test]
+    fn raw_stat_json_shapes_the_reference_raw_branch() {
+        let attrs = RawAttrs {
+            size: Some(12),
+            permissions: Some(0o100_644),
+            atime: None,
+            mtime: Some(1_700_000_100),
+        };
+        let stat = raw_stat_json("/tmp/caf%E9.txt", &attrs);
+        // The path echoes the wire (escaped) form the caller sent.
+        assert_eq!(stat["path"], "/tmp/caf%E9.txt");
+        assert_eq!(stat["kind"], "file");
+        assert_eq!(stat["size"], 12);
+        assert_eq!(stat["modifiedAt"], 1_700_000_100_u64);
+        assert_eq!(stat["mode"], "0644");
+        // v3 attrs carry no ids and the exec lane is cut: null owner columns.
+        assert_eq!(stat["owner"], serde_json::Value::Null);
+        assert_eq!(stat["ownerUid"], serde_json::Value::Null);
+        assert_eq!(stat["group"], serde_json::Value::Null);
+        assert_eq!(stat["groupGid"], serde_json::Value::Null);
+        let dir = raw_stat_json(
+            "/tmp",
+            &RawAttrs {
+                permissions: Some(0o040_755),
+                ..RawAttrs::default()
+            },
+        );
+        assert_eq!(dir["kind"], "directory");
     }
 }

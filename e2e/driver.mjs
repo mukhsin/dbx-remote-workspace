@@ -24,6 +24,10 @@
 //   node e2e/driver.mjs s8  ... --bytes 16777216  (cancel mid-push)
 //   node e2e/driver.mjs s9  ...                   (rename/delete + negatives)
 //   node e2e/driver.mjs s10 ... --bytes 2097152   (inline write cap policy)
+//   node e2e/driver.mjs s11 ...                   (latin-1 byte lane: raw
+//                                                  non-UTF-8 name lists escaped
+//                                                  with lossy, ops target it;
+//                                                  needs podman + openssh-e2e)
 //
 // Shared options: --host (default 127.0.0.1), --port (default 2222),
 // --username (default tester; the M2 container user is e2e),
@@ -41,7 +45,7 @@
 // lifecycle payload, and never printed: every logged payload passes through
 // redact(). Exit code 0 = scenario passed, 1 = failed.
 
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { open, readFile, writeFile, rm, mkdir, stat } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
@@ -602,6 +606,8 @@ function lifecycleParams(options, secrets) {
         auth_method: options.auth,
         strict_host_key_checking: true,
         connect_timeout_secs: 15,
+        // U6 name-encoding policy (s11 sets latin1 for the byte lane).
+        ...(options.nameEncoding ? { sftp_name_encoding: options.nameEncoding } : {}),
       },
       connection_secrets: secrets,
     },
@@ -1236,6 +1242,100 @@ const scenarios = {
     await removeLocal(fixturePath, log);
     return `inline write ditolak (${bytes.length}B > cap 1 MiB): "${rejected.message}", sidecar hidup`;
   },
+
+  /**
+   * S11 (docs/E2E_M2.md): latin-1 byte lane. Setup creates a file whose
+   * name carries a raw 0xE4 byte inside the container (`podman exec`; busybox
+   * printf interprets the octal escape and xargs hands the byte name to
+   * touch, so no quoting layer ever sees the name as text). Expected: the
+   * listing shows the deterministic escaped form `na%E4ve.txt` with
+   * `lossy: true`, no U+FFFD anywhere in the JSON, and stat/read/rename/
+   * delete all target the escaped form while the raw byte keeps
+   * round-tripping. The scenario pins `sftp_name_encoding: latin1` on the
+   * connection profile itself — it is the latin-1 edge case.
+   */
+  async s11(driver, options, log) {
+    const connectionId = options.connectionId;
+    options.nameEncoding = "latin1";
+    log.log(`   policy: external_config.sftp_name_encoding=latin1 (raw byte lane)`);
+    await connectSftp(driver, options, log);
+    const dir = "/tmp/e2e-m2/s11";
+    await preCleanRemote(driver, connectionId, dir, log);
+    await mkdirParents(driver, connectionId, dir, log);
+
+    const createCmd = `cd ${dir} && printf 'na\\344ve.txt' | xargs touch && ls | od -An -tx1`;
+    const shellOut = execFileSync(
+      "podman",
+      ["exec", options.container, "sh", "-c", createCmd],
+      { encoding: "utf8" },
+    );
+    const nameBytes = shellOut.trim().replace(/\n/g, " ");
+    log.log(`   setup: podman exec created the byte name; container ls bytes: ${nameBytes}`);
+    assert(
+      nameBytes.includes("6e 61 e4"),
+      "the container must show the raw 0xE4 byte in the name",
+      nameBytes,
+    );
+
+    const listing = await driver.request("sftp/list", { connectionId, path: dir });
+    assert(Array.isArray(listing?.entries), "listing must return entries", log.dump(listing));
+    const wire = JSON.stringify(listing);
+    assert(!wire.includes("\uFFFD"), "no U+FFFD may appear in the listing JSON", wire);
+    const escapedName = "na%E4ve.txt";
+    const entry = listing.entries.find((row) => row.name === escapedName);
+    assert(entry, `the escaped name ${escapedName} must be listed`, JSON.stringify(listing.entries));
+    assert(entry.lossy === true, "the byte name must carry lossy=true", log.dump(entry));
+    assert(entry.kind === "file", "the byte name must list as a file", log.dump(entry));
+    log.log(`   evidence: listed name=${entry.name} lossy=${entry.lossy} uri=${entry.uri}`);
+
+    const escapedPath = `${dir}/${escapedName}`;
+    const stat = await driver.request("sftp/stat", { connectionId, path: escapedPath });
+    assert(stat?.kind === "file", "stat of the escaped path must report a file", log.dump(stat));
+    assert(!JSON.stringify(stat).includes("\uFFFD"), "stat JSON stays clean", log.dump(stat));
+    const read = await driver.request("sftp/read", { connectionId, path: escapedPath });
+    assert(
+      read?.dataBase64 === "" && read?.truncated === false,
+      "reading the empty byte-name file returns empty",
+      log.dump(read),
+    );
+
+    const renamedPath = `${dir}/renamed%E4ve.txt`;
+    const rename = await driver.request("sftp/rename", {
+      connectionId,
+      sourcePath: escapedPath,
+      targetPath: renamedPath,
+    });
+    assert(rename?.success === true, "rename of the byte name must succeed", log.dump(rename));
+    const relisted = await driver.request("sftp/list", { connectionId, path: dir });
+    const renamed = relisted.entries.find((row) => row.name === "renamed%E4ve.txt");
+    assert(
+      renamed?.lossy === true,
+      "the renamed raw name lists escaped with lossy",
+      JSON.stringify(relisted.entries),
+    );
+    assert(
+      !relisted.entries.some((row) => row.name === escapedName),
+      "the old name must be gone",
+      JSON.stringify(relisted.entries),
+    );
+    const renamedStat = await driver.request("sftp/stat", { connectionId, path: renamedPath });
+    assert(
+      renamedStat?.kind === "file",
+      "stat of the renamed byte name must work",
+      log.dump(renamedStat),
+    );
+    log.log(`   evidence: renamed name=renamed%E4ve.txt lossy=${renamed.lossy}`);
+
+    const del = await driver.request("sftp/delete", { connectionId, path: renamedPath });
+    assert(del?.success === true, "delete of the byte name must succeed", log.dump(del));
+    const gone = await expectRpcError(() =>
+      driver.request("sftp/stat", { connectionId, path: renamedPath }),
+    );
+    log.log(`   evidence: byte name removed (${gone.code}: ${gone.message})`);
+
+    await cleanupRemote(driver, connectionId, dir, log);
+    return `latin-1 byte lane ok: nama=${escapedName} lossy=true tanpa U+FFFD; stat/read/rename/delete meng-target bentuk escaped`;
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -1262,6 +1362,8 @@ function parseArgs(argv) {
     downloadTo: null,
     bytes: null,
     chunkSize: null,
+    container: "openssh-e2e",
+    nameEncoding: null,
   };
   const rest = argv.slice(1);
   for (let index = 0; index < rest.length; index += 2) {
@@ -1285,6 +1387,8 @@ function parseArgs(argv) {
       case "--remote-path": options.remotePath = value; break;
       case "--bytes": options.bytes = Number(value); break;
       case "--chunk-size": options.chunkSize = Number(value); break;
+      case "--container": options.container = value; break;
+      case "--name-encoding": options.nameEncoding = value; break;
       default: throw new Error(`unknown flag ${flag}`);
     }
   }

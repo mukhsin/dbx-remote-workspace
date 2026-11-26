@@ -2,9 +2,13 @@
 // Copyright (c) 2026 jinpy.he). Modified from original: trimmed to this
 // plugin's M1 connection shape (password | private-key authentication, no
 // sudo/TOTP/agent/terminal fields) and the secret field names follow this
-// plugin's manifest (key_content/passphrase from connection_secrets).
+// plugin's manifest (key_content/passphrase from connection_secrets); U6
+// adds the `sftp_name_encoding` policy field, resolved here at the parse
+// boundary instead of the reference's preferences.rs infrastructure.
 
 use serde_json::Value;
+
+use crate::sftp::sftp_name::NameEncoding;
 
 // Secret-bound field names of this plugin's manifest: the host resolves each
 // `binding: "secret"` field from the DBX Secret Store and pushes it in
@@ -92,6 +96,11 @@ pub struct ConnectionProfile {
     /// reaching `host:port` directly. Empty until the connection form grows
     /// jump-host fields; the dial machinery is in place (FR-1.6).
     pub jump_hosts: Vec<JumpHost>,
+    /// File-name encoding policy (`external_config.sftp_name_encoding`,
+    /// "auto" | "latin1"): latin1 routes the byte-faithful name lanes
+    /// (`sftp/list|stat|read|mkdir|rename|delete`) through the raw-packet
+    /// client so non-UTF-8 names survive every byte.
+    pub name_encoding: NameEncoding,
 }
 
 impl ConnectionProfile {
@@ -169,6 +178,23 @@ impl ConnectionProfile {
             config_u64(external_config, connection, "keepalive_interval_secs")
                 .unwrap_or(DEFAULT_KEEPALIVE_INTERVAL_SECS);
         let jump_hosts = parse_jump_hosts(external_config)?;
+        // File-name encoding policy (U6): absent keeps the UTF-8 default; a
+        // present-but-unknown spelling fails the connection instead of
+        // silently degrading to auto (an auto fallback for a latin1 server
+        // is exactly the U+FFFD corruption this field exists to prevent).
+        let name_encoding = match external_config
+            .and_then(|config| config.get("sftp_name_encoding"))
+        {
+            None => NameEncoding::Auto,
+            Some(value) => {
+                let spelling = value.as_str().ok_or_else(|| {
+                    "sftp_name_encoding must be a string".to_string()
+                })?;
+                NameEncoding::parse(spelling).ok_or_else(|| {
+                    format!("Unsupported sftp_name_encoding '{spelling}': use \"auto\" or \"latin1\"")
+                })?
+            }
+        };
         match authentication {
             AuthMethod::Password if password.is_empty() => {
                 return Err(
@@ -209,6 +235,7 @@ impl ConnectionProfile {
             connect_timeout_explicit: connect_timeout.is_some(),
             keepalive_interval_secs,
             jump_hosts,
+            name_encoding,
         })
     }
 
@@ -314,6 +341,7 @@ impl JumpHost {
             connect_timeout_explicit: true,
             keepalive_interval_secs,
             jump_hosts: Vec::new(),
+            name_encoding: NameEncoding::Auto,
         }
     }
 }
@@ -512,6 +540,45 @@ mod tests {
         assert_eq!(profile.connect_timeout_secs, DEFAULT_CONNECT_TIMEOUT_SECS);
         assert!(!profile.connect_timeout_explicit);
         assert_eq!(profile.keepalive_interval_secs, DEFAULT_KEEPALIVE_INTERVAL_SECS);
+        // The name-encoding policy defaults to auto when the field is absent.
+        assert_eq!(profile.name_encoding, crate::sftp::sftp_name::NameEncoding::Auto);
+    }
+
+    #[test]
+    fn name_encoding_policy_parses_and_rejects_unknown_spellings() {
+        let params = json!({
+            "connection": {
+                "id": "c", "host": "h", "port": 22, "username": "u", "password": "p",
+                "external_config": {
+                    "auth_method": "password",
+                    "sftp_name_encoding": "latin1",
+                },
+            }
+        });
+        let profile = ConnectionProfile::from_lifecycle_params(&params).unwrap();
+        assert_eq!(
+            profile.name_encoding,
+            crate::sftp::sftp_name::NameEncoding::Latin1
+        );
+        // An unknown spelling fails the profile: silently falling back to
+        // auto would produce the U+FFFD corruption the field prevents.
+        let unknown = json!({
+            "connection": {
+                "id": "c", "host": "h", "port": 22, "username": "u", "password": "p",
+                "external_config": { "sftp_name_encoding": "gbk" },
+            }
+        });
+        let error = ConnectionProfile::from_lifecycle_params(&unknown).unwrap_err();
+        assert!(error.contains("Unsupported sftp_name_encoding"), "{error}");
+        let non_string = json!({
+            "connection": {
+                "id": "c", "host": "h", "port": 22, "username": "u", "password": "p",
+                "external_config": { "sftp_name_encoding": 7 },
+            }
+        });
+        assert!(ConnectionProfile::from_lifecycle_params(&non_string)
+            .unwrap_err()
+            .contains("must be a string"));
     }
 
     #[test]

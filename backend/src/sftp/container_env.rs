@@ -18,6 +18,7 @@ use crate::sessions::manager::SessionManager;
 pub(crate) const CONTAINER_HOST: &str = "127.0.0.1";
 pub(crate) const CONTAINER_PORT: u16 = 2222;
 pub(crate) const CONTAINER_USER: &str = "e2e";
+pub(crate) const CONTAINER_NAME: &str = "openssh-e2e";
 pub(crate) const KEY_FILE: &str = r"C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\creds\e2e_key";
 pub(crate) const CONNECTION_ID: &str = "e2e-conn";
 
@@ -86,24 +87,41 @@ pub(crate) async fn connected_env(auth_json: serde_json::Value) -> Result<TestEn
 }
 
 pub(crate) async fn env_with_key() -> Result<TestEnv, String> {
-    connected_env(json!({
+    connected_env(key_profile_json(None)?).await
+}
+
+/// Same container env with the U6 name-encoding policy pinned, so tests can
+/// drive the latin-1 raw byte lanes against real non-UTF-8 names.
+pub(crate) async fn env_with_key_and_name_encoding(
+    encoding: &str,
+) -> Result<TestEnv, String> {
+    connected_env(key_profile_json(Some(encoding))?).await
+}
+
+/// The key-auth container profile; `encoding` rides
+/// `external_config.sftp_name_encoding` when the test pins a policy.
+fn key_profile_json(encoding: Option<&str>) -> Result<serde_json::Value, String> {
+    let mut external_config = json!({
+        "auth_method": "key",
+        "strict_host_key_checking": false,
+        "connect_timeout_secs": 10,
+    });
+    if let Some(encoding) = encoding {
+        external_config["sftp_name_encoding"] = json!(encoding);
+    }
+    Ok(json!({
         "connection": {
             "id": CONNECTION_ID,
             "name": "M2 test container",
             "host": CONTAINER_HOST,
             "port": CONTAINER_PORT,
             "username": CONTAINER_USER,
-            "external_config": {
-                "auth_method": "key",
-                "strict_host_key_checking": false,
-                "connect_timeout_secs": 10,
-            },
+            "external_config": external_config,
             "connection_secrets": {
                 "key_content": credential_file(KEY_FILE, "container private key")?,
             },
         }
     }))
-    .await
 }
 
 pub(crate) async fn mkdirs(env: &TestEnv, path: &str) -> Result<(), String> {
