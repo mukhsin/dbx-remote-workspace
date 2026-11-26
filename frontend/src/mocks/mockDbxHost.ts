@@ -23,7 +23,7 @@
  *   filetransfer -> fileTransfer only (chunked bridge lane)
  *   savefile     -> saveFile only (single-shot host save)
  */
-import type { DbxPluginApi, DbxPluginFileTransferApi, SessionRow, SessionState, ConnectionProfile } from "../lib/types";
+import type { DbxPluginApi, DbxPluginFileTransferApi, HostContext, SessionRow, SessionState } from "../lib/types";
 import { SessionState as State } from "../lib/types";
 import { TRANSFER_CHUNK_SIZE } from "../services/transfer/constants";
 import { createMockSftp, type MockBinaryEvent, type MockHostEvent } from "./mockSftp";
@@ -42,19 +42,36 @@ const mockSftp = createMockSftp();
 const mockLocalFs = createMockLocalFs();
 const mockLogs = createMockLogs();
 
-const context = {
+const context: HostContext = {
   connectionId: "mock-connection",
   workbenchId: "mock-workbench",
   plugin: { id: "io.github.mukhsin.remote-workspace" },
-};
+  // The mock host "pushed" the saved connection's lifecycle at workbench
+  // open, like the real DBX host does for a stored connection.
+  connectionPreconnected: true,
+} as HostContext;
 
 interface StoredProfile {
+  name: string;
   host: string;
+  port: number;
   username: string;
   authMethod: string;
+  defaultRemotePath: string;
 }
 
 const profiles = new Map<string, StoredProfile>();
+
+// Seeded like a host-pushed `connection/connect` lifecycle payload for the
+// saved "mock-connection"; secrets never reach this layer by design.
+profiles.set(context.connectionId!, {
+  name: "Remote Workspace",
+  host: "mock.local",
+  port: 22,
+  username: "demo",
+  authMethod: "password",
+  defaultRemotePath: "/",
+});
 const createdSecs = Math.floor(Date.now() / 1000);
 const connected = new Set<string>();
 
@@ -67,7 +84,21 @@ function row(connectionId: string, error?: string): SessionRow {
   else if (connected.has(connectionId)) state = State.Connected;
   else if (isKnown) state = State.Closed;
   else state = State.Closed;
-  const base: SessionRow = { connectionId, state };
+  const profile = profiles.get(connectionId);
+  const base: SessionRow = {
+    ...(profile
+      ? {
+          name: profile.name,
+          host: profile.host,
+          port: profile.port,
+          username: profile.username,
+          authentication: profile.authMethod === "key" ? "key" : "password",
+          defaultRemotePath: profile.defaultRemotePath,
+        }
+      : {}),
+    connectionId,
+    state,
+  };
   if (error) base.error = error;
   base.createdAt = createdSecs;
   return base;
@@ -76,16 +107,21 @@ function row(connectionId: string, error?: string): SessionRow {
 function readProfile(payload: unknown): StoredProfile {
   const params = (payload ?? {}) as {
     connection?: {
+      name?: string;
       host?: string;
+      port?: number;
       username?: string;
-      external_config?: { auth_method?: string };
+      external_config?: { auth_method?: string; default_remote_path?: string };
       connection_secrets?: { password?: string; key_content?: string };
     };
   };
   return {
+    name: params.connection?.name ?? "Remote Workspace",
     host: params.connection?.host ?? "",
+    port: params.connection?.port ?? 22,
     username: params.connection?.username ?? "",
     authMethod: params.connection?.external_config?.auth_method ?? "password",
+    defaultRemotePath: params.connection?.external_config?.default_remote_path ?? "/",
   };
 }
 
@@ -235,6 +271,26 @@ export function installMockHost(): void {
   window.dbxPlugin = {
     ready: Promise.resolve(context),
     invoke: invokeAll,
+    /** Host channel: the workbench context and lifecycle reopen, exactly the
+     * two members the UI uses on the real bridge. */
+    request: async <T = unknown>(method: string, reqParams?: Record<string, unknown>) => {
+      if (method === "host.getContext") return context as T;
+      if (method === "host.reopenConnection") {
+        const id = String(reqParams?.connectionId ?? context.connectionId);
+        if (!profiles.has(id)) {
+          profiles.set(id, {
+            name: "Remote Workspace",
+            host: "mock.local",
+            port: 22,
+            username: "demo",
+            authMethod: "password",
+            defaultRemotePath: "/",
+          });
+        }
+        return { success: true } as T;
+      }
+      throw new Error(`[mockDbxHost] unimplemented host request: ${method}`);
+    },
     sendBinary: (channel, data) => {
       const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data instanceof Uint8Array ? data : new Uint8Array(data);
       return mockSftp.sendBinary(channel, bytes);

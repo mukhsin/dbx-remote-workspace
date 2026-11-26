@@ -1,63 +1,82 @@
 import { SessionState } from "../lib/types";
-import type { ConnectionProfile, SessionRow } from "../lib/types";
+import type { ConnectionSummary, HostContext, SessionRow } from "../lib/types";
 import * as api from "../services/connection";
-import { pluginApi } from "../services/rpc";
 
 export const connection = $state({
   connectionId: "",
-  profile: {
-    displayName: "Remote Workspace",
-    host: "",
-    port: 22,
-    username: "",
-    authMethod: "password",
-    password: "",
-    keyContent: "",
-    passphrase: "",
-    defaultRemotePath: "/",
-  } as ConnectionProfile,
+  /** Workbench context from the host; null until resolved at boot. */
+  context: null as HostContext | null,
+  /** True when the workbench was opened without a saved connection. */
+  notLinked: false,
+  /** Non-secret profile summary; null until the host pushes the lifecycle. */
+  summary: null as ConnectionSummary | null,
   state: SessionState.Closed,
   error: "",
-  errorKey: "" as "" | "form.required",
   busy: false,
+  initialized: false,
 });
 
-export function validate(): boolean {
-  return connection.profile.host.trim() !== "" && connection.profile.username.trim() !== "";
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function applyRow(row: SessionRow | undefined): void {
+  if (!row) return;
+  connection.summary = api.summaryOf(row);
+  connection.state = row.state;
+  if (row.error) connection.error = row.error;
+}
+
+/** Boot: learn which saved connection this workbench belongs to, then mirror
+ * its current session state. Runs once; later clicks go through connect(). */
+export async function init(): Promise<void> {
+  if (connection.initialized) return;
+  connection.initialized = true;
+  try {
+    const context = await api.hostContext();
+    connection.context = context;
+    const id = context.connectionId?.trim();
+    if (!id) {
+      connection.notLinked = true;
+      return;
+    }
+    connection.connectionId = id;
+    applyRow(api.rowFor(await api.status(id), id));
+  } catch (error) {
+    connection.error = errorMessage(error);
+    connection.state = SessionState.Failed;
+  }
 }
 
 async function resolveConnectionId(): Promise<string> {
   if (connection.connectionId) return connection.connectionId;
-  const context = (await pluginApi().ready) as { connectionId?: string };
-  const id = context?.connectionId?.trim();
-  if (!id) throw new Error("No connection id from the host context");
+  const context = connection.context ?? (await api.hostContext());
+  connection.context = context;
+  const id = context.connectionId?.trim();
+  if (!id) {
+    connection.notLinked = true;
+    throw new Error("No connection id from the host context");
+  }
   connection.connectionId = id;
   return id;
 }
 
 export async function connect(): Promise<void> {
   if (connection.busy || connection.state === SessionState.Connecting) return;
-  if (!validate()) {
-    connection.state = SessionState.Failed;
-    connection.error = "";
-    connection.errorKey = "form.required";
-    return;
-  }
   connection.busy = true;
   connection.state = SessionState.Connecting;
   connection.error = "";
-  connection.errorKey = "";
   try {
     const connectionId = await resolveConnectionId();
-    await api.storeProfile(connection.profile, connectionId);
-    await api.connect(connectionId);
-    const result = await api.status(connectionId);
-    const row: SessionRow | undefined = api.rowFor(result, connectionId);
-    connection.state = row?.state ?? SessionState.Connected;
-    if (row?.error) connection.error = row.error;
+    // The UI never sends credentials: when the host has not pushed the saved
+    // connection yet, ask it to (that carries the secrets) before dialing.
+    if (connection.context?.connectionPreconnected !== true) {
+      await api.pushHostConnection(connectionId);
+    }
+    applyRow(await api.connect(connectionId));
   } catch (error) {
     connection.state = SessionState.Failed;
-    connection.error = error instanceof Error ? error.message : String(error);
+    connection.error = errorMessage(error);
   } finally {
     connection.busy = false;
   }
@@ -67,13 +86,12 @@ export async function disconnect(): Promise<void> {
   if (connection.busy) return;
   connection.busy = true;
   connection.error = "";
-  connection.errorKey = "";
   try {
     if (connection.connectionId) await api.disconnect(connection.connectionId);
     connection.state = SessionState.Closed;
   } catch (error) {
     connection.state = SessionState.Failed;
-    connection.error = error instanceof Error ? error.message : String(error);
+    connection.error = errorMessage(error);
   } finally {
     connection.busy = false;
   }

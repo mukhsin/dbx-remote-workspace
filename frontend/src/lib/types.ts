@@ -7,17 +7,25 @@ export enum SessionState {
 
 export type AuthMethod = "password" | "key";
 
-/** Mirrors the manifest's connection-provider form fields. */
-export interface ConnectionProfile {
-  displayName: string;
+/** Non-secret connection metadata, echoed by `ssh/status` from the profile
+ * the host pushed via the `connection/connect` lifecycle. Never credentials. */
+export interface ConnectionSummary {
+  name: string;
   host: string;
   port: number;
   username: string;
-  authMethod: AuthMethod;
-  password: string;
-  keyContent: string;
-  passphrase: string;
+  authentication: AuthMethod;
   defaultRemotePath: string;
+}
+
+/** Workbench context handed over by the host bridge (`host.getContext`). */
+export interface HostContext {
+  connectionId?: string;
+  workbenchId?: string;
+  contributionId?: string;
+  /** True when the host already pushed the saved connection's lifecycle
+   * (`connection/connect`, secrets included) to the sidecar. */
+  connectionPreconnected?: boolean;
 }
 
 /** Chunked host-side save lane (the fileTransfer bridge member), shaped
@@ -41,6 +49,12 @@ export interface DbxPluginFileTransferApi {
 export interface DbxPluginApi {
   ready: Promise<unknown>;
   invoke<T = unknown>(method: string, params?: unknown): Promise<T>;
+  /** Host-channel request (`host.getContext`, `host.reopenConnection`).
+   * Optional: the mock and older bridges answer context from `ready`. */
+  request?<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T>;
+  /** Push the saved connection's lifecycle to the sidecar; convenience
+   * spelling of `request("host.reopenConnection")` on newer bridges. */
+  reopenConnection?(connectionId: string): Promise<unknown>;
   /** Binary channel send (transfer frames); requires the host.binary capability. */
   sendBinary?(channel: string, data: Uint8Array | ArrayBuffer | string): Promise<void>;
   /** Backend JSON events, e.g. sftp/transfer/progress. Returns an unsubscribe. */
@@ -63,8 +77,9 @@ export interface PingResult {
   version: string;
 }
 
-/** One row of the backend's ssh/status response. */
-export interface SessionRow {
+/** One row of the backend's `ssh/status` response: session state plus the
+ * profile summary (no credentials) when the host already pushed it. */
+export interface SessionRow extends Partial<ConnectionSummary> {
   connectionId: string;
   state: SessionState;
   error?: string;

@@ -1,11 +1,11 @@
 <script lang="ts">
-  import ConnectionForm from "./components/connection/ConnectionForm.svelte";
+  import ConnectionCard from "./components/connection/ConnectionCard.svelte";
   import StatusLine from "./components/connection/StatusLine.svelte";
   import FileBrowser from "./components/browser/FileBrowser.svelte";
   import EditorPane from "./components/editor/EditorPane.svelte";
   import LogExplorer from "./components/logs/LogExplorer.svelte";
   import { t } from "./lib/i18n";
-  import { connection } from "./stores/connection.svelte";
+  import { connection, init } from "./stores/connection.svelte";
   import { SessionState } from "./lib/types";
   import { setRemoteFileOpener } from "./stores/browser.svelte";
   import { openFile } from "./stores/editor.svelte";
@@ -17,6 +17,12 @@
   // FR-2.2: a double-clicked remote plain file opens in the editor (and
   // switches tabs) instead of downloading; the hook is module-level so this
   // stays installed across tab switches.
+  // Boot once: resolve the host context and mirror the saved connection's
+  // session state. init() guards re-entry itself.
+  $effect(() => {
+    void init();
+  });
+
   $effect(() => {
     setRemoteFileOpener((entry) => {
       workbenchTab = "editor";
@@ -73,7 +79,7 @@
     </div>
   {:else}
     <div class="mt-4">
-      <ConnectionForm />
+      <ConnectionCard />
     </div>
   {/if}
 </main>
