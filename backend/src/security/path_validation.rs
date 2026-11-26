@@ -37,6 +37,11 @@ pub fn normalize_remote_path(raw: &str) -> Result<String, String> {
     if trimmed.contains('\\') {
         return Err("Path must not contain a backslash; remote paths use '/'".to_string());
     }
+    // POSIX forbids NUL in a file name, and on the latin-1 raw lane a wire
+    // `%00` unescapes to one, so the guard runs on the unescaped path too.
+    if trimmed.contains('\0') {
+        return Err("Path must not contain null bytes".to_string());
+    }
     if trimmed.contains("..") {
         return Err("Path must not contain '..'".to_string());
     }
@@ -83,6 +88,34 @@ mod tests {
         // SFTP has no working directory: relative paths are rejected.
         assert!(normalize_remote_path("etc/passwd").is_err());
         assert!(normalize_remote_path("./relative").is_err());
+    }
+
+    /// S28 (c): the three traversal spellings on the shared validator. Both
+    /// lanes (sftp/* and logs/*) funnel through this one function — the logs
+    /// boundary is main.rs::log_file, the sftp boundaries call it directly —
+    /// so one set of verdicts covers both. `..` and backslash are rejected;
+    /// the percent-encoded spelling passes BY DESIGN and stays confined: on
+    /// the `auto` name-encoding lane a wire `%XX` is the file's literal name
+    /// (sftp_name::has_wire_lane never unescapes for auto), so `%2e%2e` is
+    /// just an odd directory name under the session root, never traversal.
+    #[test]
+    fn normalize_verdicts_for_the_three_traversal_spellings() {
+        // Spelling 1: plain dot-dot, wherever it hides in the path.
+        assert!(normalize_remote_path("/tmp/e2e-m5/s28/../victim.txt").is_err());
+        assert!(normalize_remote_path("/..victim").is_err());
+        // Spelling 2: backslash is Windows-style injection, not a separator.
+        assert!(normalize_remote_path("/tmp/e2e-m5\\..\\victim.txt").is_err());
+        assert!(normalize_remote_path("/tmp/e2e-m5/%2e%2e\\..\\victim").is_err());
+        // Spelling 3: percent-encoded dot-dot survives as a literal name.
+        assert_eq!(
+            normalize_remote_path("/tmp/e2e-m5/s28/%2e%2e/victim.txt").unwrap(),
+            "/tmp/e2e-m5/s28/%2e%2e/victim.txt"
+        );
+        assert_eq!(normalize_remote_path("/tmp/%2E%2E").unwrap(), "/tmp/%2E%2E");
+        // A literal NUL in the RPC string is refused at the boundary; the
+        // latin-1 lane additionally catches `%00` after unescaping (see
+        // operations.rs latin1_path_bytes).
+        assert!(normalize_remote_path("/tmp/\u{0000}").is_err());
     }
 
     #[test]

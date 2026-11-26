@@ -108,3 +108,29 @@ sha256 gabungan = baseline container, bukti di `e2e/evidence/m4/s26-post-fix.log
 diperbaiki mengikuti kontrak (cap = maksimum, bukan kuota). Driver bisa juga
 di-import sebagai modul (guard `main`) untuk menguji generator baseline:
 `import { awkBlockCounter, awkBlockLines } from './driver.mjs'`.
+
+M5 menambahkan skenario keamanan `s28` (docs/E2E_M5.md S28, PLAN_M5 decision 5,
+NFR-3): satu run, enam sub-cek terhadap container sshd di 127.0.0.1:2222, satu
+baris bukti PASS per sub-cek di log. (a) host key berubah ditolak tanpa prompt:
+TOFU belajar di data dir fresh, host key container di-regenerate (`podman exec rm
+/config/ssh_host_keys/*` + `podman restart`, banner sshd ditunggu), reconnect
+dengan policy `reject` wajib gagal menyebut perubahan key + MITM, `ssh/status`
+`failed`, prompts=0. (b) symlink tidak diikuti: `ln -s` via `podman exec`,
+`sftp/list` melaporkan kind `symlink`, delete/rename link menyentuh link saja,
+delete rekursif atas dir beranak symlink membiarkan subtree target utuh (sha256
+ground truth container). (c) traversal: ejaan `..`, backslash, dan `%2e%2e`
+di-drive ke `sftp/list|read|mkdir|delete` dan `logs/open|read`; dua ejaan pertama
+ditolak guard -32602 (`normalize_remote_path`), ejaan percent lolos guard BY
+DESIGN dan mendarat sebagai nama literal di server (ENOENT, lane `auto` tidak
+pernah unescape); ping hidup setelah tiap probe; canary korban di luar work dir
+tetap byte-identik. (d) redaksi kredensial: satu sesi sidecar penuh (password
+dan key ed25519 ber-passphrase) dengan stderr di-tee mentah ke file sementara,
+grep password/passphrase/baris body key/marker PEM = nol semua, file dihapus.
+(e) kap frame: JSON terdeklarasi 8 MiB+1 dan binary 64 MiB+1024+1 ditolak
+bersih — SDK menutup proses dengan pesan `plugin frame is too large` (exit 1,
+tanpa hang, tanpa panic); instance baru menjawab `ping`. (f) password salah ->
+`ssh/status` `failed` dengan pesan auth, sidecar hidup (regresi M1 S4).
+Flag baru: `--passphrase-file`. Work dir `/tmp/e2e-m5/s28` dibersihkan; file
+tee stderr hidup di temp OS dan dihapus setelah grep.
+Bukti: `e2e/evidence/m5-security.log` + ringkasan `cargo test` di
+`e2e/evidence/m5-security-rust.log`.

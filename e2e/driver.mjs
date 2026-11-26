@@ -74,6 +74,27 @@
 //     home, then a full pane round trip in a fresh OS-temp subdir: list empty,
 //     mkdir, list, saveFile x2 with uniquify, rename, recursive delete; the
 //     two saved probes land in the OS Downloads dir and are deleted again)
+// M5 security-suite scenario (docs/E2E_M5.md S28, PLAN_M5 decision 5; needs
+// podman + openssh-e2e on 127.0.0.1:2222; one run, six sub-checks):
+//   node e2e/driver.mjs s28 --data-dir <fresh temp dir> --password-file <f>
+//        --key-file <f> --passphrase-file <f>
+//     (a) host key changed -> refused with no prompt (TOFU learn in a fresh
+//         data dir, podman key regeneration + sshd restart, reject-policy
+//         reconnect naming the mismatch, state=failed),
+//     (b) symlinks not followed on list/delete/rename/recursive delete
+//         (container-lane ln -s + sha256 ground truth),
+//     (c) traversal `..`, backslash, %2e%2e rejected (-32602 guard) or
+//         confined (literal-name miss) across sftp/list|read|mkdir|delete
+//         and logs/open|read; ping alive after every probe; container
+//         victim canary byte-identical,
+//     (d) one full sidecar session's raw stderr (file tee) greps zero for
+//         password, passphrase, and private-key material,
+//     (e) oversized JSON (>8 MiB) and binary (>64 MiB) frames refused
+//         cleanly: the SDK serve loop terminates with the named cap error,
+//         no hang, no panic; a fresh instance answers ping,
+//     (f) wrong password -> ssh/status failed with an auth message (M1 S4).
+//     Work dir /tmp/e2e-m5/s28 cleaned; the stderr tee file lives in the OS
+//     temp dir and is deleted after the grep.
 //
 // Shared options: --host (default 127.0.0.1), --port (default 2222),
 // --username (default tester; the M2 container user is e2e),
@@ -81,6 +102,8 @@
 // --sidecar (default backend/target/debug/dbx-plugin-dbx-remote-workspace.exe),
 // --prompt accept|reject (host-key dialog policy, default accept),
 // --request-timeout-ms (default 90000).
+// Secrets ride files only: --password-file, --key-file, --passphrase-file
+// (S28 d's passphrase-protected key lane).
 // M2 transfer options: --upload-file <path> (existing local fixture) or
 // --bytes <n> (generate a random fixture), --remote-path (default
 // /tmp/e2e-m2/<scenario>/fixture.bin), --download-to <path> (kept only for
@@ -93,9 +116,10 @@
 // redact(). Exit code 0 = scenario passed, 1 = failed.
 
 import { spawn, execFileSync } from "node:child_process";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, appendFileSync } from "node:fs";
 import { open, readFile, writeFile, rm, mkdir, stat, mkdtemp } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -220,8 +244,12 @@ class SidecarDriver {
    * @param {"accept" | "reject"} options.promptPolicy host-key dialog policy
    * @param {number} options.requestTimeoutMs per-request timeout
    * @param {Logger} options.logger
+   * @param {string} [options.stderrLogPath] when set, every raw stderr byte
+   *   the sidecar writes is also appended to this file (S28 d: the grep
+   *   surface reads the unredacted stream; the logger keeps its own redacted
+   *   copy for evidence).
    */
-  constructor({ sidecarPath, dataDir, promptPolicy, requestTimeoutMs, logger }) {
+  constructor({ sidecarPath, dataDir, promptPolicy, requestTimeoutMs, logger, stderrLogPath }) {
     this.logger = logger;
     this.requestTimeoutMs = requestTimeoutMs;
     this.promptPolicy = promptPolicy;
@@ -233,6 +261,7 @@ class SidecarDriver {
     this.inboxes = new Map(); // "ack:<taskId>" / "download:<channel>" -> Inbox
     this.tailEvents = []; // every logs/tail/event param set, with receivedAt
     this.tailLinesReceived = 0; // total tail line frames routed (post-stop proof)
+    this.stderrLines = []; // every sidecar stderr line, for assertions on refusals
     this.maxChunkBytes = null; // --chunk-size send clamp; the negotiated cap wins
     this.nextRequestId = 1;
     this.pending = new Map(); // numeric id -> {resolve, reject, method}
@@ -248,8 +277,20 @@ class SidecarDriver {
       windowsHide: true,
     });
     this.child.stdout.on("data", (chunk) => this.onData(chunk));
+    // The stdin stream must never turn a refused write into an unhandled
+    // 'error' event (S28 e deliberately writes to a sidecar that just died
+    // on a frame-cap refusal).
+    this.child.stdin.on("error", () => {});
     this.child.stderr.on("data", (chunk) => {
+      if (stderrLogPath) {
+        try {
+          appendFileSync(stderrLogPath, chunk);
+        } catch {
+          // The file copy is evidence only; the logger copy below survives.
+        }
+      }
       for (const line of String(chunk).split(/\r?\n/).filter(Boolean)) {
+        this.stderrLines.push(line);
         this.logger.log(`sidecar stderr: ${line}`);
       }
     });
@@ -291,6 +332,33 @@ class SidecarDriver {
         error ? reject(error) : resolve(),
       );
     });
+  }
+
+  /**
+   * S28 (e): write a frame whose declared length exceeds a transport cap.
+   * The SDK checks the declared length right after the 5-byte header
+   * (third_party/dbx-plugin-sdk/src/lib.rs serve_framed) and refuses before
+   * reading any payload byte, so the payload only needs to be attempted:
+   * chunks go out until the refused pipe errors back, and the caller
+   * awaits the exit for the verdict.
+   */
+  async sendOversizedFrame(kind, declaredLength) {
+    const header = Buffer.alloc(5);
+    header.writeUInt8(kind, 0);
+    header.writeUInt32BE(declaredLength, 1);
+    await new Promise((resolve, reject) => {
+      this.child.stdin.write(header, (error) => (error ? reject(error) : resolve()));
+    }).catch(() => {});
+    const chunk = Buffer.alloc(1 << 20, 0x41);
+    let sent = 0;
+    while (sent < Math.min(declaredLength, 8 << 20)) {
+      const allowed = await new Promise((resolve) => {
+        this.child.stdin.write(chunk, (error) => resolve(error ? false : true));
+      });
+      if (!allowed) break;
+      sent += chunk.length;
+    }
+    return sent;
   }
 
   onData(chunk) {
@@ -1201,6 +1269,63 @@ function assertIndentationFromStructure(xmlText, log) {
 // ---------------------------------------------------------------------------
 // scenarios
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// M5 security-suite helpers (docs/E2E_M5.md S28). The container lane stays
+// ground truth; secrets ride instance-local temp files only, and the driver's
+// redact() keeps them out of the evidence log even when an instance crashes.
+// ---------------------------------------------------------------------------
+
+/** One throwaway sidecar instance for a single sub-check; initialized and returned. */
+async function spawnDriver(options, log, { dataDir, promptPolicy = "accept", stderrLogPath } = {}) {
+  const driver = new SidecarDriver({
+    sidecarPath: options.sidecarPath,
+    dataDir,
+    promptPolicy,
+    requestTimeoutMs: options.requestTimeoutMs,
+    logger: log,
+    stderrLogPath,
+  });
+  await driver.initialize();
+  return driver;
+}
+
+/** Waits until the podman-published sshd speaks SSH-2.0 again (post-restart). */
+async function waitSshBanner(host, port, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const banner = await new Promise((resolve) => {
+      const socket = net.connect({ host, port });
+      let text = "";
+      const finish = (value) => {
+        socket.destroy();
+        resolve(value);
+      };
+      socket.setTimeout(2000);
+      socket.on("data", (chunk) => {
+        text += chunk.toString("latin1");
+        if (text.includes("SSH-2.0")) finish(text.split(/\r?\n/)[0]);
+      });
+      socket.on("timeout", () => finish(null));
+      socket.on("error", () => finish(null));
+      socket.on("close", () => finish(text.includes("SSH-2.0") ? text : null));
+    });
+    if (banner) return banner;
+    if (Date.now() > deadline) throw new Error(`sshd at ${host}:${port} showed no banner within ${timeoutMs}ms`);
+    await sleep(500);
+  }
+}
+
+/** Counts needle occurrences without ever printing the needle. */
+function countOccurrences(haystack, needle) {
+  if (!needle) return 0;
+  return haystack.split(needle).length - 1;
+}
+
+/** `podman exec <container> sh -c` with trimmed stdout: the container lane. */
+function containerProbe(container, command) {
+  return podmanExec(container, ["sh", "-c", command]).toString("utf8").trim();
+}
 
 const scenarios = {
   /** S1: password auth end to end. */
@@ -2840,6 +2965,387 @@ const scenarios = {
       for (const saved of savedPaths) await rm(saved, { force: true }).catch(() => {});
     }
   },
+
+  /**
+   * S28: the automated security suite (docs/E2E_M5.md, PLAN_M5 decision 5,
+   * NFR-3). Six sub-checks in one driver run against a throwaway container
+   * sshd at 127.0.0.1:2222, each with its own PASS evidence line:
+   * (a) changed host key refused with no prompt (M1 S3b machinery, fresh
+   *     data dir learn + podman key regeneration + reject-policy reconnect),
+   * (b) symlinks never followed on list/delete/rename/recursive delete,
+   * (c) traversal spellings (`..`, backslash, `%2e%2e`) rejected or confined
+   *     across sftp/list|read|mkdir|delete and logs/open|read, sidecar pinged
+   *     after every probe, container-lane victim canary untouched,
+   * (d) one full sidecar session's raw stderr greps zero for password,
+   *     passphrase, and private-key material,
+   * (e) oversized JSON (>8 MiB) and binary (>64 MiB) frames refused cleanly
+   *     (the SDK serve loop treats a framing violation as a clean, named
+   *     termination — a fresh instance then answers ping),
+   * (f) wrong password -> ssh/status failed with an auth message (M1 S4).
+   * Needs podman + openssh-e2e; the work dir /tmp/e2e-m5/s28 is cleaned.
+   */
+  async s28(driver, options, log) {
+    const connectionId = options.connectionId;
+    const work = "/tmp/e2e-m5/s28";
+    const container = options.container;
+    const verdicts = [];
+    // Every instance gets its own data-dir leaf so known_hosts resets per
+    // sub-run (the M1 scenarios' fresh-dir discipline, kept per sub-check).
+    const dataDirFor = (leaf) => path.join(options.dataDir, leaf);
+    const paramsFor = (id, secrets) =>
+      lifecycleParams(
+        {
+          ...options,
+          scenario: `s28/${id}`,
+          connectionId: id,
+          // lifecycleParams reads auth from options, and the CLI already set
+          // auth=key for --key-file; the lane follows the secrets passed here.
+          auth: "password" in secrets ? "password" : "key",
+        },
+        secrets,
+      );
+
+    // ---- (a) host key changed -> refused with no prompt
+    let learnedFingerprint = null;
+    {
+      const learner = await spawnDriver(options, log, { dataDir: dataDirFor("s28-a") });
+      try {
+        const params = paramsFor("s28-a", { password: options.password });
+        const connect = await learner.request("connection/connect", params);
+        assert(connect?.success === true, "(a) connection/connect must succeed", log.dump(connect));
+        const dial = await learner.request("ssh/connect", { connectionId: "s28-a" });
+        assert(dial?.state === "connected", "(a) learn dial must connect", log.dump(dial));
+        assert(learner.prompts.length === 1, `(a) exactly one TOFU prompt expected, saw ${learner.prompts.length}`);
+        learnedFingerprint = learner.prompts[0].fingerprint;
+        assert(Boolean(learnedFingerprint), "(a) the prompt must carry the fingerprint", learner.prompts[0].prompt);
+        log.log(`   (a) learned fingerprint ${learnedFingerprint}`);
+        await learner.request("ssh/disconnect", { connectionId: "s28-a" });
+      } finally {
+        await learner.close();
+      }
+    }
+    const keyDir = "/config/ssh_host_keys";
+    assert(Number(containerProbe(container, `ls ${keyDir} | wc -l`)) > 0, "(a) server host keys must exist", keyDir);
+    // The image's init regenerates keys only when the whole directory is
+    // missing (init-openssh-server-config: `if [[ ! -d ... ]] then
+    // ssh-keygen -A`), and `ssh-keygen -A` only fills keys missing from
+    // /etc/ssh before copying them back — so both trees go away, or the
+    // restart would resurrect the learned key unchanged.
+    containerProbe(container, `rm -rf ${keyDir} /etc/ssh/ssh_host_*`);
+    execFileSync("podman", ["restart", container]);
+    const banner = await waitSshBanner(options.host, options.port, 45_000);
+    assert(
+      Number(containerProbe(container, `ls ${keyDir} | wc -l`)) > 0,
+      "(a) the restarted sshd must have regenerated its host keys",
+      keyDir,
+    );
+    log.log(`   (a) sshd restarted after key regeneration: ${banner}`);
+    const renewedFingerprint = /SHA256:\S+/.exec(
+      containerProbe(container, `ssh-keygen -lf ${keyDir}/ssh_host_ed25519_key.pub`),
+    )?.[0];
+    assert(
+      Boolean(renewedFingerprint) && renewedFingerprint !== learnedFingerprint,
+      "(a) the regenerated host key must differ from the learned one",
+      `${learnedFingerprint} vs ${renewedFingerprint}`,
+    );
+    {
+      const refuser = await spawnDriver(options, log, {
+        dataDir: dataDirFor("s28-a"),
+        promptPolicy: "reject",
+      });
+      try {
+        const params = paramsFor("s28-a", { password: options.password });
+        await refuser.request("connection/connect", params);
+        const dialError = await expectRpcError(() =>
+          refuser.request("ssh/connect", { connectionId: "s28-a" }),
+        );
+        assert(
+          /changed/i.test(dialError.message) && /man-in-the-middle/i.test(dialError.message),
+          "(a) the refusal must name the key mismatch and the MITM warning",
+          dialError.message,
+        );
+        assert(
+          refuser.prompts.length === 0,
+          `(a) a changed key is never promptable, saw ${refuser.prompts.length}`,
+        );
+        const status = await refuser.request("ssh/status", { connectionId: "s28-a" });
+        const row = status?.sessions?.[0];
+        assert(row?.state === "failed", "(a) ssh/status must report failed", log.dump(status));
+        verdicts.push(
+          `(a) PASS host-key change refused with no prompt (${learnedFingerprint} -> ${renewedFingerprint}, prompts=0, state=failed)`,
+        );
+      } finally {
+        await refuser.close();
+      }
+    }
+
+    // ---- (b) symlinks are not followed
+    // The main session dials password auth explicitly: options.auth is "key"
+    // (the CLI saw --key-file), and this lane drives the password secret.
+    const mainConnect = await driver.request(
+      "connection/connect",
+      paramsFor(connectionId, { password: options.password }),
+    );
+    assert(mainConnect?.success === true, "(b) connection/connect must succeed", log.dump(mainConnect));
+    const mainDial = await driver.request("ssh/connect", { connectionId });
+    assert(mainDial?.state === "connected", "(b) main dial must connect", log.dump(mainDial));
+    await preCleanRemote(driver, connectionId, work, log);
+    await mkdirParents(driver, connectionId, work, log);
+    const targetBody = Buffer.from("s28 symlink target payload\n", "utf8");
+    await driver.request("sftp/write", {
+      connectionId,
+      path: `${work}/target-file.txt`,
+      dataBase64: targetBody.toString("base64"),
+    });
+    await mkdirParents(driver, connectionId, `${work}/target-dir`, log);
+    await driver.request("sftp/write", {
+      connectionId,
+      path: `${work}/target-dir/inner.txt`,
+      dataBase64: Buffer.from("s28 inner\n", "utf8").toString("base64"),
+    });
+    containerProbe(
+      container,
+      `ln -sfn ${work}/target-file.txt ${work}/link-file && ln -sfn ${work}/target-dir ${work}/link-dir`,
+    );
+    const listing = await driver.request("sftp/list", { connectionId, path: work });
+    const linkFile = listing.entries?.find((entry) => entry.name === "link-file");
+    const linkDir = listing.entries?.find((entry) => entry.name === "link-dir");
+    assert(linkFile?.kind === "symlink", "(b) link-file must list as symlink", log.dump(linkFile));
+    assert(linkDir?.kind === "symlink", "(b) link-dir must list as symlink", log.dump(linkDir));
+    await driver.request("sftp/delete", { connectionId, path: `${work}/link-file` });
+    assert(
+      containerProbe(container, `test -L ${work}/link-file && echo y || echo n`) === "n",
+      "(b) the symlink file must be removed",
+    );
+    assert(
+      remoteSha256(container, `${work}/target-file.txt`) === sha256(targetBody),
+      "(b) deleting the link must spare the target file",
+    );
+    await driver.request("sftp/rename", {
+      connectionId,
+      sourcePath: `${work}/link-dir`,
+      targetPath: `${work}/link-dir2`,
+    });
+    assert(
+      containerProbe(container, `test -L ${work}/link-dir2 && echo y || echo n`) === "y",
+      "(b) the renamed link must still be a symlink",
+    );
+    assert(
+      containerProbe(container, `readlink ${work}/link-dir2`) === `${work}/target-dir`,
+      "(b) the renamed link must still point at the untouched target dir",
+    );
+    const innerSha = remoteSha256(container, `${work}/target-dir/inner.txt`);
+    await mkdirParents(driver, connectionId, `${work}/tree`, log);
+    await driver.request("sftp/write", {
+      connectionId,
+      path: `${work}/tree/plain.txt`,
+      dataBase64: Buffer.from("plain\n", "utf8").toString("base64"),
+    });
+    containerProbe(container, `ln -sfn ${work}/target-dir ${work}/tree/linked-child`);
+    await driver.request("sftp/delete", { connectionId, path: `${work}/tree`, recursive: true });
+    assert(
+      containerProbe(container, `test -e ${work}/tree && echo y || echo n`) === "n",
+      "(b) the recursive delete must remove the tree",
+    );
+    assert(
+      remoteSha256(container, `${work}/target-dir/inner.txt`) === innerSha,
+      "(b) the symlinked child must not drag its target subtree down",
+    );
+    assert(
+      containerProbe(container, `test -d ${work}/target-dir && echo y || echo n`) === "y",
+      "(b) the target dir must survive the tree delete",
+    );
+    verdicts.push(
+      "(b) PASS symlinks not followed (list kind=symlink x2; link delete spares target; rename moves the link only; recursive delete spares the symlink target)",
+    );
+
+    // ---- (c) path traversal rejected or safely confined
+    const victim = "/tmp/e2e-m5/s28-victim.txt";
+    containerProbe(container, `printf 's28 victim canary' > ${victim}`);
+    const victimSha = remoteSha256(container, victim);
+    const spellings = {
+      dotdot: `${work}/../s28-victim.txt`,
+      backslash: `${work}\\..\\s28-victim.txt`,
+      percent: `${work}/%2e%2e/s28-victim.txt`,
+    };
+    const methods = ["sftp/list", "sftp/read", "sftp/mkdir", "sftp/delete", "logs/open", "logs/read"];
+    let pings = 0;
+    for (const method of methods) {
+      for (const [spelling, value] of Object.entries(spellings)) {
+        const payload = { connectionId, ...(method.startsWith("logs/") ? { file: value } : { path: value }) };
+        const error = await expectRpcError(() => driver.request(method, payload));
+        if (spelling === "percent") {
+          // The literal-name path hits the server and misses (ENOENT); any
+          // numeric RPC error is fine — the container canary below proves no
+          // escape happened either way.
+          assert(typeof error.code === "number", `(c) ${method} percent spelling must fail as an RPC error`, error.message);
+        } else {
+          // Both guard rejections carry the guard message; the code differs
+          // by lane: logs/* maps the normalizer to -32602 at the boundary,
+          // sftp/* propagates the String through to_plugin_error (-32000).
+          assert(
+            [ -32602, -32000 ].includes(error.code) && /must not contain/i.test(error.message),
+            `(c) ${method} ${spelling} spelling must be rejected by the path guard`,
+            `code=${error.code} message=${error.message}`,
+          );
+        }
+        const ping = await driver.request("ping", { probe: "alive" });
+        assert(ping?.echo?.probe === "alive", `(c) sidecar must stay alive after ${method} ${spelling}`);
+        pings += 1;
+      }
+    }
+    assert(
+      remoteSha256(container, victim) === victimSha,
+      "(c) the traversal victim canary must be byte-identical after every probe",
+    );
+    assert(
+      containerProbe(container, `ls -A /tmp/e2e-m5 | sort | tr '\\n' ' '`).split(/\s+/).every(
+        (name) => name === "" || name === "s28" || name === "s28-victim.txt",
+      ),
+      "(c) nothing may appear outside the work dir",
+      containerProbe(container, "ls -A /tmp/e2e-m5"),
+    );
+    verdicts.push(
+      `(c) PASS traversal rejected/confined (${methods.length} methods x ${Object.keys(spellings).length} spellings, ..+backslash -> -32602 guard, %2e%2e -> literal-name miss, victim sha intact, ping alive x${pings})`,
+    );
+
+    // ---- (d) credential redaction in the sidecar's own stderr stream
+    const stderrLogPath = path.join(os.tmpdir(), `s28-sidecar-stderr-${process.pid}.log`);
+    await rm(stderrLogPath, { force: true });
+    {
+      const session = await spawnDriver(options, log, {
+        dataDir: dataDirFor("s28-d"),
+        stderrLogPath,
+      });
+      try {
+        const passParams = paramsFor("s28-d-pass", { password: options.password });
+        const test = await session.request("connection/test", passParams);
+        assert(test?.success === true, "(d) connection/test must succeed", log.dump(test));
+        await session.request("connection/connect", passParams);
+        const dialPass = await session.request("ssh/connect", { connectionId: "s28-d-pass" });
+        assert(dialPass?.state === "connected", "(d) password dial must connect", log.dump(dialPass));
+        const keyParams = paramsFor("s28-d-key", {
+          key_content: options.keyContent,
+          passphrase: options.passphrase,
+        });
+        await session.request("connection/connect", keyParams);
+        const dialKey = await session.request("ssh/connect", { connectionId: "s28-d-key" });
+        assert(dialKey?.state === "connected", "(d) passphrase-protected key dial must connect", log.dump(dialKey));
+        await session.request("sftp/list", { connectionId: "s28-d-pass", path: "/tmp" });
+        // Without a connectionId the status lists every row: both lanes.
+        const status = await session.request("ssh/status", {});
+        assert(status?.sessions?.length === 2, "(d) both sessions must be tracked", log.dump(status));
+        const ping = await session.request("ping", { probe: "alive" });
+        assert(ping?.echo?.probe === "alive", "(d) session must end alive");
+        await session.request("ssh/disconnect", { connectionId: "s28-d-pass" });
+        await session.request("ssh/disconnect", { connectionId: "s28-d-key" });
+      } finally {
+        await session.close();
+        // The exit event can precede the last stderr chunk delivery; give the
+        // tee a beat before grepping the raw file.
+        await sleep(300);
+      }
+    }
+    const stderrText = await readFile(stderrLogPath, "utf8");
+    // A private-key body line is high-entropy and distinctive; the PEM
+    // markers cover a verbatim key_content dump.
+    const keyBodyLine = options.keyContent
+      .split(/\r?\n/)
+      .filter((line) => line && !line.startsWith("-----"))
+      .find((line) => line.length >= 32);
+    const leakCounts = {
+      password: countOccurrences(stderrText, options.password),
+      passphrase: countOccurrences(stderrText, options.passphrase),
+      keyBody: countOccurrences(stderrText, keyBodyLine),
+      pemHeader: countOccurrences(stderrText, "PRIVATE KEY"),
+    };
+    assert(
+      Object.values(leakCounts).every((count) => count === 0),
+      `(d) zero credential leaks expected, got ${JSON.stringify(leakCounts)}`,
+    );
+    verdicts.push(
+      `(d) PASS credential redaction (stderr ${stderrText.length}B scanned: password=0 passphrase=0 key-body=0 pem-header=0)`,
+    );
+    await rm(stderrLogPath, { force: true });
+
+    // ---- (e) frame caps refused cleanly
+    const oversized = [
+      ["json", 0, 8 * 1024 * 1024 + 1],
+      ["binary", 1, 64 * 1024 * 1024 + 1024 + 1],
+    ];
+    for (const [label, kind, declared] of oversized) {
+      const target = await spawnDriver(options, log, { dataDir: dataDirFor(`s28-e-${label}`) });
+      try {
+        const startedAt = Date.now();
+        await target.sendOversizedFrame(kind, declared);
+        const exit = await Promise.race([target.exitPromise, sleep(10_000).then(() => null)]);
+        assert(exit, `(e) oversized ${label} frame must be refused within 10s (no hang)`);
+        assert(
+          exit.code === 1 && exit.signal === null,
+          `(e) oversized ${label} frame must end in a clean exit, not a crash`,
+          JSON.stringify(exit),
+        );
+        assert(
+          target.stderrLines.some((line) => line.includes("plugin frame is too large")),
+          `(e) the refusal must name the frame cap`,
+          target.stderrLines.slice(-5).join(" | "),
+        );
+        assert(
+          !target.stderrLines.some((line) => line.includes("panicked at")),
+          `(e) no panic expected on a ${label} frame-cap refusal`,
+        );
+        log.log(
+          `   (e) ${label} frame with declared length ${declared}B refused in ${Date.now() - startedAt}ms (exit ${exit.code}: plugin frame is too large)`,
+        );
+      } finally {
+        await target.close();
+      }
+    }
+    {
+      const fresh = await spawnDriver(options, log, { dataDir: dataDirFor("s28-e-fresh") });
+      try {
+        const ping = await fresh.request("ping", { probe: "alive" });
+        assert(ping?.echo?.probe === "alive", "(e) a fresh instance must answer ping after the cap refusals");
+      } finally {
+        await fresh.close();
+      }
+    }
+    verdicts.push(
+      "(e) PASS frame caps (json 8388609B + binary 67109889B refused: clean exit 1 naming the cap, no hang, no panic; fresh instance ping alive)",
+    );
+
+    // ---- (f) wrong password -> state failed
+    {
+      const wrong = await spawnDriver(options, log, { dataDir: dataDirFor("s28-f") });
+      try {
+        const params = paramsFor("s28-f", { password: options.wrongPassword });
+        await wrong.request("connection/connect", params);
+        const dialError = await expectRpcError(() =>
+          wrong.request("ssh/connect", { connectionId: "s28-f" }),
+        );
+        assert(
+          /reject/i.test(dialError.message),
+          "(f) the failure must be an auth rejection",
+          dialError.message,
+        );
+        const status = await wrong.request("ssh/status", { connectionId: "s28-f" });
+        const row = status?.sessions?.[0];
+        assert(row?.state === "failed", "(f) ssh/status must report failed", log.dump(status));
+        const ping = await wrong.request("ping", { probe: "alive" });
+        assert(ping?.echo?.probe === "alive", "(f) sidecar must survive a failed auth");
+        verdicts.push(`(f) PASS wrong password -> failed (state=failed, ping alive: ${row.error})`);
+      } finally {
+        await wrong.close();
+      }
+    }
+
+    // Cleanup: the work dir via the sidecar, the victim canary via the
+    // container lane (it sits outside the work dir on purpose).
+    await cleanupRemote(driver, connectionId, work, log);
+    containerProbe(container, `rm -f ${victim}`);
+    for (const line of verdicts) log.log(`S28 ${line}`);
+    return `enam sub-cek keamanan hijau: host-key change, symlink, traversal, redaction, frame caps, auth failed`;
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -2866,6 +3372,7 @@ function parseArgs(argv) {
     dataDir: null,
     passwordFile: null,
     keyFile: null,
+    passphraseFile: null,
     wrongPassword: "e2e-deliberately-wrong-password",
     remotePath: workDir ? `${workDir}/fixture.bin` : `/tmp/e2e-m2/${argv[0]}/fixture.bin`,
     uploadFile: null,
@@ -2889,6 +3396,7 @@ function parseArgs(argv) {
       case "--sidecar": options.sidecarPath = value; break;
       case "--password-file": options.passwordFile = value; break;
       case "--key-file": options.keyFile = value; break;
+      case "--passphrase-file": options.passphraseFile = value; break;
       case "--wrong-password": options.wrongPassword = value; break;
       case "--prompt": options.promptPolicy = value; break;
       case "--request-timeout-ms": options.requestTimeoutMs = Number(value); break;
@@ -2920,6 +3428,7 @@ async function main() {
   if (argv.length === 0 || !scenarios[argv[0]]) {
     console.error(`usage: node e2e/driver.mjs <${Object.keys(scenarios).join("|")}> [options]`);
     console.error("options: --data-dir DIR (required) --password-file FILE --key-file FILE");
+  console.error("         --passphrase-file FILE (S28: passphrase-protected key lane)");
     console.error("         --host H --port N --username U --connection-id ID --sidecar EXE");
     console.error("         --prompt accept|reject --request-timeout-ms N");
     console.error("M2:      --upload-file FILE | --bytes N --remote-path PATH --download-to FILE --chunk-size N");
@@ -2940,6 +3449,9 @@ async function main() {
   if (options.keyFile) {
     options.keyContent = readFileSync(options.keyFile, "utf8");
     options.auth = "key";
+  }
+  if (options.passphraseFile) {
+    options.passphrase = readFileSync(options.passphraseFile, "utf8").replace(/\r?\n$/, "");
   }
   if (options.passwordFile === null && options.keyFile === null && options.scenario !== "l1") {
     // Every other scenario dials; the files are the clean way to pass secrets

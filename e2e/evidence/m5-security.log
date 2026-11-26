@@ -1,0 +1,239 @@
+[s28] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s28] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (88ms)
+[s28]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s28] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s28] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (87ms)
+[s28]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s28] -> 2 connection/connect {"connection":{"id":"s28-a","name":"e2e s28/s28-a","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s28] <- 2 connection/connect ok {"success":true} (1ms)
+[s28] -> 3 ssh/connect {"connectionId":"s28-a"}
+[s28] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s28] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s28] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:ngAKVLtsCAqZx7/p1FdKJAuXdLirQ8/etid66GEP81A
+[s28]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s28] <- 3 ssh/connect ok {"authentication":"password","connectionId":"s28-a","createdAt":1795712320,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s28/s28-a","port":2222,"state":"connected","username":"tester"} (143ms)
+[s28]    (a) learned fingerprint SHA256:ngAKVLtsCAqZx7/p1FdKJAuXdLirQ8/etid66GEP81A
+[s28] -> 4 ssh/disconnect {"connectionId":"s28-a"}
+[s28] <- 4 ssh/disconnect ok {"connectionId":"s28-a","state":"closed"} (1ms)
+[s28]    (a) sshd restarted after key regeneration: SSH-2.0-OpenSSH_10.3
+[s28] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s28] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (101ms)
+[s28]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s28] -> 2 connection/connect {"connection":{"id":"s28-a","name":"e2e s28/s28-a","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s28] <- 2 connection/connect ok {"success":true} (1ms)
+[s28] -> 3 ssh/connect {"connectionId":"s28-a"}
+[s28] sidecar stderr: [ssh] host key CHANGED for 127.0.0.1:2222: Host key for 127.0.0.1:2222 changed (recorded at \\?\C:\Users\mukhsin\AppData\Local\Temp\e2e-m5-data.OWm1tX\s28-a\known_hosts, line 2). This may indicate a man-in-the-middle attack.
+[s28] <- 3 ssh/connect ERROR SSH connection failed: Host key for 127.0.0.1:2222 changed (recorded at \\?\C:\Users\mukhsin\AppData\Local\Temp\e2e-m5-data.OWm1tX\s28-a\known_hosts, line 2). This may indicate a man-in-the-middle attack. (92ms)
+[s28] -> 4 ssh/status {"connectionId":"s28-a"}
+[s28] <- 4 ssh/status ok {"sessions":[{"authentication":"password","connectionId":"s28-a","createdAt":1795712324,"defaultRemotePath":"/","error":"SSH connection failed: Host key for 127.0.0.1:2222 changed (recorded at \\\\?\\C:\\Users\\mukhsin\\AppData\\Local\\Temp\\e2e-m5-data.OWm1tX\\s28-a\\known_hosts, line 2). This may indicate a man-in-the-middle attack.","host":"127.0.0.1","name":"e2e s28/s28-a","port":2222,"state":"failed","username":"tester"}]} (1ms)
+[s28] -> 2 connection/connect {"connection":{"id":"e2e-s28","name":"e2e s28/e2e-s28","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s28] <- 2 connection/connect ok {"success":true} (1ms)
+[s28] -> 3 ssh/connect {"connectionId":"e2e-s28"}
+[s28] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s28] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s28] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:Yflke45maiGGX5nmjfNNUHcnoQ2np3BfIbczYdsZc0M
+[s28]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s28] <- 3 ssh/connect ok {"authentication":"password","connectionId":"e2e-s28","createdAt":1795712324,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s28/e2e-s28","port":2222,"state":"connected","username":"tester"} (165ms)
+[s28] -> 4 sftp/delete {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28","recursive":true}
+[s28] <- 4 sftp/delete ok {"success":true} (20ms)
+[s28]    pre-clean: leftover /tmp/e2e-m5/s28 removed
+[s28] -> 5 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp"}
+[s28] <- 5 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s28] -> 6 sftp/stat {"connectionId":"e2e-s28","path":"/tmp"}
+[s28] <- 6 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795712263,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (3ms)
+[s28]    mkdir /tmp: already exists
+[s28] -> 7 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp/e2e-m5"}
+[s28] <- 7 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (1ms)
+[s28] -> 8 sftp/stat {"connectionId":"e2e-s28","path":"/tmp/e2e-m5"}
+[s28] <- 8 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795712324,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m5","size":4096} (2ms)
+[s28]    mkdir /tmp/e2e-m5: already exists
+[s28] -> 9 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28"}
+[s28] <- 9 sftp/mkdir ok {"success":true} (3ms)
+[s28] -> 10 sftp/write {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/target-file.txt","dataBase64":"czI4IHN5bWxpbmsgdGFyZ2V0IHBheWxvYWQK"}
+[s28] <- 10 sftp/write ok {"success":true} (31ms)
+[s28] -> 11 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp"}
+[s28] <- 11 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s28] -> 12 sftp/stat {"connectionId":"e2e-s28","path":"/tmp"}
+[s28] <- 12 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795712263,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (2ms)
+[s28]    mkdir /tmp: already exists
+[s28] -> 13 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp/e2e-m5"}
+[s28] <- 13 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s28] -> 14 sftp/stat {"connectionId":"e2e-s28","path":"/tmp/e2e-m5"}
+[s28] <- 14 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795712324,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m5","size":4096} (2ms)
+[s28]    mkdir /tmp/e2e-m5: already exists
+[s28] -> 15 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28"}
+[s28] <- 15 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (2ms)
+[s28] -> 16 sftp/stat {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28"}
+[s28] <- 16 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795712324,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m5/s28","size":4096} (2ms)
+[s28]    mkdir /tmp/e2e-m5/s28: already exists
+[s28] -> 17 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/target-dir"}
+[s28] <- 17 sftp/mkdir ok {"success":true} (3ms)
+[s28] -> 18 sftp/write {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/target-dir/inner.txt","dataBase64":"czI4IGlubmVyCg=="}
+[s28] <- 18 sftp/write ok {"success":true} (31ms)
+[s28] -> 19 sftp/list {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28"}
+[s28] <- 19 sftp/list ok {"entries":[{"kind":"directory","modifiedAt":1795712324,"name":"target-dir","permissions":"0755","size":4096,"uri":"sftp:/tmp/e2e-m5/s28/target-dir"},{"kind":"symlink","modifiedAt":1795712325,"name":"link-dir","permissions":"0777","size":26,"uri":"sftp:/tmp/e2e-m5/s28/link-dir"},{"kind":"symlink","modifiedAt":1795712325,"name":"link-file","permissions":"0777","size":31,"uri":"sftp:/tmp/e2e-m5/s28/link-file"},{"contentType":"text/plain","kind":"file","modifiedAt":1795712324,"name":"target-file.txt","permissions":"0644","size":27,"uri":"sftp:/tmp/e2e-m5/s28/target-file.txt"}]} (7ms)
+[s28] -> 20 sftp/delete {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/link-file"}
+[s28] <- 20 sftp/delete ok {"success":true} (3ms)
+[s28] -> 21 sftp/rename {"connectionId":"e2e-s28","sourcePath":"/tmp/e2e-m5/s28/link-dir","targetPath":"/tmp/e2e-m5/s28/link-dir2"}
+[s28] <- 21 sftp/rename ok {"success":true} (3ms)
+[s28] -> 22 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp"}
+[s28] <- 22 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s28] -> 23 sftp/stat {"connectionId":"e2e-s28","path":"/tmp"}
+[s28] <- 23 sftp/stat ok {"group":"0","groupGid":0,"groupName":null,"kind":"directory","mode":"1777","modifiedAt":1795712263,"owner":"0","ownerName":null,"ownerUid":0,"path":"/tmp","size":4096} (3ms)
+[s28]    mkdir /tmp: already exists
+[s28] -> 24 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp/e2e-m5"}
+[s28] <- 24 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (4ms)
+[s28] -> 25 sftp/stat {"connectionId":"e2e-s28","path":"/tmp/e2e-m5"}
+[s28] <- 25 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795712324,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m5","size":4096} (3ms)
+[s28]    mkdir /tmp/e2e-m5: already exists
+[s28] -> 26 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28"}
+[s28] <- 26 sftp/mkdir ERROR SFTP operation failed: Failure: Failure (3ms)
+[s28] -> 27 sftp/stat {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28"}
+[s28] <- 27 sftp/stat ok {"group":"911","groupGid":911,"groupName":null,"kind":"directory","mode":"0755","modifiedAt":1795712326,"owner":"911","ownerName":null,"ownerUid":911,"path":"/tmp/e2e-m5/s28","size":4096} (7ms)
+[s28]    mkdir /tmp/e2e-m5/s28: already exists
+[s28] -> 28 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/tree"}
+[s28] <- 28 sftp/mkdir ok {"success":true} (4ms)
+[s28] -> 29 sftp/write {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/tree/plain.txt","dataBase64":"cGxhaW4K"}
+[s28] <- 29 sftp/write ok {"success":true} (16ms)
+[s28] -> 30 sftp/delete {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/tree","recursive":true}
+[s28] <- 30 sftp/delete ok {"success":true} (21ms)
+[s28] -> 31 sftp/list {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/../s28-victim.txt"}
+[s28] <- 31 sftp/list ERROR Path must not contain '..' (1ms)
+[s28] -> 32 ping {"probe":"alive"}
+[s28] <- 32 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 33 sftp/list {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28\\..\\s28-victim.txt"}
+[s28] <- 33 sftp/list ERROR Path must not contain a backslash; remote paths use '/' (1ms)
+[s28] -> 34 ping {"probe":"alive"}
+[s28] <- 34 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 35 sftp/list {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/%2e%2e/s28-victim.txt"}
+[s28] <- 35 sftp/list ERROR SFTP operation failed: No such file: No such file (3ms)
+[s28] -> 36 ping {"probe":"alive"}
+[s28] <- 36 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s28] -> 37 sftp/read {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/../s28-victim.txt"}
+[s28] <- 37 sftp/read ERROR Path must not contain '..' (0ms)
+[s28] -> 38 ping {"probe":"alive"}
+[s28] <- 38 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 39 sftp/read {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28\\..\\s28-victim.txt"}
+[s28] <- 39 sftp/read ERROR Path must not contain a backslash; remote paths use '/' (1ms)
+[s28] -> 40 ping {"probe":"alive"}
+[s28] <- 40 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 41 sftp/read {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/%2e%2e/s28-victim.txt"}
+[s28] <- 41 sftp/read ERROR SFTP operation failed: No such file: No such file (4ms)
+[s28] -> 42 ping {"probe":"alive"}
+[s28] <- 42 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 43 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/../s28-victim.txt"}
+[s28] <- 43 sftp/mkdir ERROR Path must not contain '..' (0ms)
+[s28] -> 44 ping {"probe":"alive"}
+[s28] <- 44 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s28] -> 45 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28\\..\\s28-victim.txt"}
+[s28] <- 45 sftp/mkdir ERROR Path must not contain a backslash; remote paths use '/' (1ms)
+[s28] -> 46 ping {"probe":"alive"}
+[s28] <- 46 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 47 sftp/mkdir {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/%2e%2e/s28-victim.txt"}
+[s28] <- 47 sftp/mkdir ERROR SFTP operation failed: No such file: No such file (3ms)
+[s28] -> 48 ping {"probe":"alive"}
+[s28] <- 48 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 49 sftp/delete {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/../s28-victim.txt"}
+[s28] <- 49 sftp/delete ERROR Path must not contain '..' (1ms)
+[s28] -> 50 ping {"probe":"alive"}
+[s28] <- 50 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 51 sftp/delete {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28\\..\\s28-victim.txt"}
+[s28] <- 51 sftp/delete ERROR Path must not contain a backslash; remote paths use '/' (1ms)
+[s28] -> 52 ping {"probe":"alive"}
+[s28] <- 52 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 53 sftp/delete {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28/%2e%2e/s28-victim.txt"}
+[s28] <- 53 sftp/delete ERROR SFTP operation failed: No such file: No such file (3ms)
+[s28] -> 54 ping {"probe":"alive"}
+[s28] <- 54 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s28] -> 55 logs/open {"connectionId":"e2e-s28","file":"/tmp/e2e-m5/s28/../s28-victim.txt"}
+[s28] <- 55 logs/open ERROR Path must not contain '..' (1ms)
+[s28] -> 56 ping {"probe":"alive"}
+[s28] <- 56 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 57 logs/open {"connectionId":"e2e-s28","file":"/tmp/e2e-m5/s28\\..\\s28-victim.txt"}
+[s28] <- 57 logs/open ERROR Path must not contain a backslash; remote paths use '/' (0ms)
+[s28] -> 58 ping {"probe":"alive"}
+[s28] <- 58 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 59 logs/open {"connectionId":"e2e-s28","file":"/tmp/e2e-m5/s28/%2e%2e/s28-victim.txt"}
+[s28] <- 59 logs/open ERROR SFTP open failed: No such file: No such file (4ms)
+[s28] -> 60 ping {"probe":"alive"}
+[s28] <- 60 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s28] -> 61 logs/read {"connectionId":"e2e-s28","file":"/tmp/e2e-m5/s28/../s28-victim.txt"}
+[s28] <- 61 logs/read ERROR Path must not contain '..' (0ms)
+[s28] -> 62 ping {"probe":"alive"}
+[s28] <- 62 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 63 logs/read {"connectionId":"e2e-s28","file":"/tmp/e2e-m5/s28\\..\\s28-victim.txt"}
+[s28] <- 63 logs/read ERROR Path must not contain a backslash; remote paths use '/' (1ms)
+[s28] -> 64 ping {"probe":"alive"}
+[s28] <- 64 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (0ms)
+[s28] -> 65 logs/read {"connectionId":"e2e-s28","file":"/tmp/e2e-m5/s28/%2e%2e/s28-victim.txt"}
+[s28] <- 65 logs/read ERROR SFTP stat failed: No such file: No such file (2ms)
+[s28] -> 66 ping {"probe":"alive"}
+[s28] <- 66 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s28] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (117ms)
+[s28]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s28] -> 2 connection/test {"connection":{"id":"s28-d-pass","name":"e2e s28/s28-d-pass","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s28] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s28] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s28] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:Yflke45maiGGX5nmjfNNUHcnoQ2np3BfIbczYdsZc0M
+[s28]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s28] <- 2 connection/test ok {"message":"SSH handshake, host-key verification, and authentication succeeded","success":true} (151ms)
+[s28] -> 3 connection/connect {"connection":{"id":"s28-d-pass","name":"e2e s28/s28-d-pass","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s28] <- 3 connection/connect ok {"success":true} (1ms)
+[s28] -> 4 ssh/connect {"connectionId":"s28-d-pass"}
+[s28] <- 4 ssh/connect ok {"authentication":"password","connectionId":"s28-d-pass","createdAt":1795712336,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s28/s28-d-pass","port":2222,"state":"connected","username":"tester"} (158ms)
+[s28] -> 5 connection/connect {"connection":{"id":"s28-d-key","name":"e2e s28/s28-d-key","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"key","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"key_content":"<redacted>","passphrase":"<redacted>"}}}
+[s28] <- 5 connection/connect ok {"success":true} (1ms)
+[s28] -> 6 ssh/connect {"connectionId":"s28-d-key"}
+[s28] <- 6 ssh/connect ok {"authentication":"key","connectionId":"s28-d-key","createdAt":1795712337,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s28/s28-d-key","port":2222,"state":"connected","username":"tester"} (1041ms)
+[s28] -> 7 sftp/list {"connectionId":"s28-d-pass","path":"/tmp"}
+[s28] <- 7 sftp/list ok {"entries":[{"kind":"directory","modifiedAt":1795712324,"name":"e2e-m5","permissions":"0755","size":4096,"uri":"sftp:/tmp/e2e-m5"}]} (20ms)
+[s28] -> 8 ssh/status {}
+[s28] <- 8 ssh/status ok {"sessions":[{"authentication":"key","connectionId":"s28-d-key","createdAt":1795712337,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s28/s28-d-key","port":2222,"state":"connected","username":"tester"},{"authentication":"password","connectionId":"s28-d-pass","createdAt":1795712336,"defaultRemotePath":"/","host":"127.0.0.1","name":"e2e s28/s28-d-pass","port":2222,"state":"connected","username":"tester"}]} (1ms)
+[s28] -> 9 ping {"probe":"alive"}
+[s28] <- 9 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 10 ssh/disconnect {"connectionId":"s28-d-pass"}
+[s28] <- 10 ssh/disconnect ok {"connectionId":"s28-d-pass","state":"closed"} (1ms)
+[s28] -> 11 ssh/disconnect {"connectionId":"s28-d-key"}
+[s28] <- 11 ssh/disconnect ok {"connectionId":"s28-d-key","state":"closed"} (1ms)
+[s28] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s28] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (145ms)
+[s28]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s28] sidecar stderr: Error: Custom { kind: InvalidData, error: "plugin frame is too large" }
+[s28]    (e) json frame with declared length 8388609B refused in 9ms (exit 1: plugin frame is too large)
+[s28] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s28] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (128ms)
+[s28]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s28] sidecar stderr: Error: Custom { kind: InvalidData, error
+[s28] sidecar stderr: : "plugin frame is too large" }
+[s28]    (e) binary frame with declared length 67109889B refused in 10ms (exit 1: plugin frame is too large)
+[s28] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s28] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (121ms)
+[s28]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s28] -> 2 ping {"probe":"alive"}
+[s28] <- 2 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 1 plugin/initialize {"host":{"protocolVersions":[1],"hostApiVersion":"1.1.0","features":["host.requestUserInput"]}}
+[s28] <- 1 plugin/initialize ok {"capabilities":["connections","events"],"plugin":{"id":"io.github.mukhsin.remote-workspace","version":"0.1.0"},"protocolVersion":1} (128ms)
+[s28]    plugin identity: io.github.mukhsin.remote-workspace v0.1.0, protocol 1
+[s28] -> 2 connection/connect {"connection":{"id":"s28-f","name":"e2e s28/s28-f","host":"127.0.0.1","port":2222,"username":"tester","external_config":{"auth_method":"password","strict_host_key_checking":true,"connect_timeout_secs":15},"connection_secrets":{"password":"<redacted>"}}}
+[s28] <- 2 connection/connect ok {"success":true} (1ms)
+[s28] -> 3 ssh/connect {"connectionId":"s28-f"}
+[s28] sidecar stderr: [ssh] host-key unknown 127.0.0.1:2222 (auto_trust=false)
+[s28] sidecar stderr: [ssh] host-key challenge raised, waiting for user decision
+[s28] prompt host/requestUserInput title="SSH host key: 127.0.0.1:2222" fingerprint=SHA256:Yflke45maiGGX5nmjfNNUHcnoQ2np3BfIbczYdsZc0M
+[s28]    answer: {"action":"submit","value":"trust"} (policy accept)
+[s28] <- 3 ssh/connect ERROR SSH keyboard-interactive authentication was rejected (179ms)
+[s28] -> 4 ssh/status {"connectionId":"s28-f"}
+[s28] <- 4 ssh/status ok {"sessions":[{"authentication":"password","connectionId":"s28-f","createdAt":1795712339,"defaultRemotePath":"/","error":"SSH keyboard-interactive authentication was rejected","host":"127.0.0.1","name":"e2e s28/s28-f","port":2222,"state":"failed","username":"tester"}]} (2ms)
+[s28] -> 5 ping {"probe":"alive"}
+[s28] <- 5 ping ok {"echo":{"probe":"alive"},"plugin":"dbx-plugin-dbx-remote-workspace","version":"0.1.0"} (1ms)
+[s28] -> 67 sftp/delete {"connectionId":"e2e-s28","path":"/tmp/e2e-m5/s28","recursive":true}
+[s28] <- 67 sftp/delete ok {"success":true} (30ms)
+[s28] cleanup: /tmp/e2e-m5/s28 deleted (30ms)
+[s28] S28 (a) PASS host-key change refused with no prompt (SHA256:ngAKVLtsCAqZx7/p1FdKJAuXdLirQ8/etid66GEP81A -> SHA256:Yflke45maiGGX5nmjfNNUHcnoQ2np3BfIbczYdsZc0M, prompts=0, state=failed)
+[s28] S28 (b) PASS symlinks not followed (list kind=symlink x2; link delete spares target; rename moves the link only; recursive delete spares the symlink target)
+[s28] S28 (c) PASS traversal rejected/confined (6 methods x 3 spellings, ..+backslash -> -32602 guard, %2e%2e -> literal-name miss, victim sha intact, ping alive x18)
+[s28] S28 (d) PASS credential redaction (stderr 116B scanned: password=0 passphrase=0 key-body=0 pem-header=0)
+[s28] S28 (e) PASS frame caps (json 8388609B + binary 67109889B refused: clean exit 1 naming the cap, no hang, no panic; fresh instance ping alive)
+[s28] S28 (f) PASS wrong password -> failed (state=failed, ping alive: SSH keyboard-interactive authentication was rejected)
+[s28] RESULT s28 PASS — enam sub-cek keamanan hijau: host-key change, symlink, traversal, redaction, frame caps, auth failed

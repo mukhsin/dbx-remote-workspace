@@ -39,6 +39,18 @@ use crate::sessions::manager::SessionManager;
 use std::sync::Arc;
 use tokio::sync::Mutex as AsyncMutex;
 
+/// The path bytes the server will actually see on the latin-1 raw lane.
+/// Unescape FIRST, then run the normalizer on the unescaped path: the
+/// `..`/backslash guards must judge the real path, not the escaped wire
+/// form. The reverse order let a hand-crafted `%2e%2e` pass as a literal
+/// name and become traversal at the SFTP call (S28 hardening finding).
+fn latin1_path_bytes(wire: &str) -> Result<Vec<u8>, String> {
+    let bytes = unescape_wire(wire);
+    let text: String = bytes.iter().map(|&byte| byte as char).collect();
+    normalize_remote_path(&text)?;
+    Ok(bytes)
+}
+
 /// Largest payload [`SftpClient::write`] accepts in one call; bigger files
 /// must go through the streaming transfer slot (`sftp/upload/start`, U3).
 /// The reference's `sftp_ext::MAX_DIRECT_WRITE_SIZE` is 4 MiB, but its own
@@ -61,7 +73,7 @@ impl SftpClient {
         let path = normalize_remote_path(path)?;
         if name_encoding(sessions, connection_id) == NameEncoding::Latin1 {
             match self.raw_session(sessions, connection_id).await {
-                Ok(mut raw) => return raw.client.mkdir(&unescape_wire(&path)).await,
+                Ok(mut raw) => return raw.client.mkdir(&latin1_path_bytes(&path)?).await,
                 Err(error) => {
                     eprintln!("[sftp] raw byte mkdir unavailable, falling back: {error}");
                 }
@@ -90,7 +102,7 @@ impl SftpClient {
                 Ok(mut raw) => {
                     return raw
                         .client
-                        .rename(&unescape_wire(&source), &unescape_wire(&target))
+                        .rename(&latin1_path_bytes(&source)?, &latin1_path_bytes(&target)?)
                         .await
                 }
                 Err(error) => {
@@ -121,7 +133,8 @@ impl SftpClient {
         if name_encoding(sessions, connection_id) == NameEncoding::Latin1 {
             match self.raw_session(sessions, connection_id).await {
                 Ok(mut raw) => {
-                    return raw_delete_path(&mut raw.client, &unescape_wire(&path), recursive).await
+                    return raw_delete_path(&mut raw.client, &latin1_path_bytes(&path)?, recursive)
+                        .await
                 }
                 Err(error) => {
                     eprintln!("[sftp] raw byte delete unavailable, falling back: {error}");
@@ -170,7 +183,7 @@ impl SftpClient {
                     let data = raw
                         .client
                         .read_file(
-                            &unescape_wire(&path),
+                            &latin1_path_bytes(&path)?,
                             offset,
                             max_bytes.saturating_add(1) as u64,
                         )
@@ -555,6 +568,24 @@ pub(super) async fn commit_remote_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn latin1_raw_lane_validates_the_unescaped_path() {
+        // Traversal hidden behind the escape: the guard judges the path the
+        // server will see, not the wire form (S28 hardening finding).
+        assert!(latin1_path_bytes("/tmp/e2e/%2e%2e/victim").is_err());
+        assert!(latin1_path_bytes("/tmp/e2e/%2E%2E/victim").is_err());
+        assert!(latin1_path_bytes("/tmp/e2e\\..\\victim").is_err());
+        // Round-trip spellings still resolve: latin-1 bytes via %XX and a
+        // literal `%` via %25 land on the intended byte paths.
+        assert_eq!(
+            latin1_path_bytes("/tmp/caf%E9.txt").unwrap(),
+            b"/tmp/caf\xe9.txt"
+        );
+        assert_eq!(latin1_path_bytes("/tmp/a%25b").unwrap(), b"/tmp/a%b");
+        // `%00` unescapes to a NUL byte; POSIX forbids it in a file name.
+        assert!(latin1_path_bytes("/tmp/%00").is_err());
+    }
 
     #[test]
     fn inline_write_cap_allows_exactly_one_mib_and_rejects_past_it() {
