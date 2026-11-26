@@ -260,8 +260,9 @@ async fn delete_directory_tree(
 /// `.backup` move-aside name (ssh.rs:13144). The segment-level `..`
 /// convergence below mirrors the reference verbatim; at this milestone's
 /// boundary the normalizer already rejects any `..`, so it is defense in
-/// depth only.
-fn remote_transfer_paths(target: &str, task_id: &str) -> Result<(String, String), String> {
+/// depth only. Shared with the U3 transfer engine (its push stage and its
+/// cancel cleanup name the same staging files).
+pub(super) fn remote_transfer_paths(target: &str, task_id: &str) -> Result<(String, String), String> {
     let (raw_parent, _) = target
         .rsplit_once('/')
         .ok_or("Remote upload path has no parent")?;
@@ -336,7 +337,9 @@ fn commit_plan(target: Option<&FileAttributes>) -> CommitPlan {
 }
 
 /// Renames a finished staging file onto its target, moving an existing target
-/// aside first and restoring it when the commit fails.
+/// aside first and restoring it when the commit fails. Shared with the U3
+/// transfer engine: the background upload push commits through this same
+/// sequence.
 ///
 /// Every call here is one SFTP round trip and the count is multiplied by the
 /// file count, so the sequence is kept to the minimum that still preserves the
@@ -346,7 +349,7 @@ fn commit_plan(target: Option<&FileAttributes>) -> CommitPlan {
 /// "first upload under a minute, overwrite ten-plus minutes" gap of issue
 /// #284. It now costs three (STAT + pipelined SETSTAT/RENAME + RENAME, with
 /// the backup REMOVE no longer awaited).
-async fn commit_remote_file(
+pub(super) async fn commit_remote_file(
     sftp: &Arc<AsyncMutex<russh_sftp::client::SftpSession>>,
     temporary: &str,
     target: &str,

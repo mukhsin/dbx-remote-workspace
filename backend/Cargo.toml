@@ -34,6 +34,9 @@ dbx-plugin-sdk = { path = "../third_party/dbx-plugin-sdk" }
 tempfile = "3"
 # Test-only key generation; rand 0.10 already rides the tree via russh.
 rand = "0.10"
+# M2 transfer integration tests hash committed files; sha2 is already
+# compiled in the tree (russh depends on it), this adds only the test edge.
+sha2 = "0.11"
 
 [[bin]]
 name = "dbx-plugin-dbx-remote-workspace"

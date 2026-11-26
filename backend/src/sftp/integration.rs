@@ -6,149 +6,13 @@
 // Everything authenticates with the ed25519 key: the container's sshd runs
 // unprivileged and cannot read /etc/shadow, so key auth is the lane the
 // fixture supports (the provisioning defect behind the unused password.txt
-// is recorded in the M2 U2 report). Credentials live in files created by
-// the container provisioning step and are read at test runtime; they are
-// never hardcoded, logged, or echoed into assertion messages. Each test
-// works inside its own `/tmp/e2e-m2/u2-<unique>/` directory created through
-// SFTP and removes it again at the end.
+// is recorded in the M2 U2 report). Each test works inside its own
+// `/tmp/e2e-m2/u2-<unique>/` directory created through SFTP and removes it
+// again at the end.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
-
-use serde_json::json;
-use tempfile::TempDir;
-
-use super::client::SftpClient;
-use crate::model::ConnectionProfile;
-use crate::sessions::manager::SessionManager;
-
-const CONTAINER_HOST: &str = "127.0.0.1";
-const CONTAINER_PORT: u16 = 2222;
-const CONTAINER_USER: &str = "e2e";
-const KEY_FILE: &str = r"C:\Users\mukhsin\AppData\Local\Temp\e2e-m2\creds\e2e_key";
-const CONNECTION_ID: &str = "e2e-conn";
-
-/// Keeps the host-key verifier away from the developer's real `~/.ssh`
-/// (same isolation the M1 session tests use): a tempdir HOME makes the
-/// system store path missing.
-struct HomeIsolation {
-    previous: Option<std::ffi::OsString>,
-}
-
-impl Default for HomeIsolation {
-    fn default() -> Self {
-        let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-        let previous = std::env::var_os(var);
-        std::env::set_var(var, std::env::temp_dir());
-        Self { previous }
-    }
-}
-
-impl Drop for HomeIsolation {
-    fn drop(&mut self) {
-        let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-        match &self.previous {
-            Some(value) => std::env::set_var(var, value),
-            None => std::env::remove_var(var),
-        }
-    }
-}
-
-fn credential_file(path: &str, what: &str) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|error| {
-        format!(
-            "cannot read the {what} at {path}: {error}; start the M2 test \
-             container (docs/E2E_M2.md environment step) before running the \
-             ignored SFTP tests"
-        )
-    })
-}
-
-struct TestEnv {
-    _home: HomeIsolation,
-    _store: TempDir,
-    sessions: SessionManager,
-    client: SftpClient,
-}
-
-async fn connected_env(auth_json: serde_json::Value) -> Result<TestEnv, String> {
-    let _home = HomeIsolation::default();
-    let store = tempfile::tempdir().map_err(|error| format!("temp store: {error}"))?;
-    let sessions = SessionManager::new(store.path().to_path_buf());
-    let profile = ConnectionProfile::from_lifecycle_params(&auth_json)
-        .map_err(|error| format!("container profile: {error}"))?;
-    sessions
-        .store_profile(profile)
-        .map_err(|error| format!("store profile: {error}"))?;
-    sessions
-        .connect(CONNECTION_ID)
-        .await
-        .map_err(|error| format!("connect to the M2 test container: {error}"))?;
-    Ok(TestEnv {
-        _home,
-        _store: store,
-        sessions,
-        client: SftpClient::new(),
-    })
-}
-
-async fn env_with_key() -> Result<TestEnv, String> {
-    connected_env(json!({
-        "connection": {
-            "id": CONNECTION_ID,
-            "name": "M2 test container",
-            "host": CONTAINER_HOST,
-            "port": CONTAINER_PORT,
-            "username": CONTAINER_USER,
-            "external_config": {
-                "auth_method": "key",
-                "strict_host_key_checking": false,
-                "connect_timeout_secs": 10,
-            },
-            "connection_secrets": {
-                "key_content": credential_file(KEY_FILE, "container private key")?,
-            },
-        }
-    }))
-    .await
-}
-
-async fn mkdirs(env: &TestEnv, path: &str) -> Result<(), String> {
-    let mut current = String::new();
-    for segment in path.split('/').filter(|segment| !segment.is_empty()) {
-        current = format!("{current}/{segment}");
-        // Pre-existing levels fail mkdir; the final stat below catches a
-        // level that neither existed nor could be created.
-        let _ = env.client.mkdir(&env.sessions, CONNECTION_ID, &current).await;
-    }
-    let stat = env.client.stat(&env.sessions, CONNECTION_ID, path).await?;
-    if stat["kind"] != "directory" {
-        return Err(format!("work directory {path} did not become a directory"));
-    }
-    Ok(())
-}
-
-fn unique_work_root() -> String {
-    // Tests run as threads of one process, so the pid plus a process-wide
-    // counter (not the clock: two tests can start in the same millisecond)
-    // keeps every scratch tree exclusive.
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|value| value.as_millis())
-        .unwrap_or_default();
-    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!("/tmp/e2e-m2/u2-{}-{millis}-{seq}", std::process::id())
-}
-
-/// Best-effort teardown: a failed assertion before this point leaks one
-/// unique scratch tree on the container, which is harmless.
-async fn cleanup(env: &TestEnv, root: &str) {
-    let _ = env
-        .client
-        .delete(&env.sessions, CONNECTION_ID, root, true)
-        .await;
-}
+use super::container_env::{
+    cleanup, env_with_key, mkdirs, unique_work_root, CONNECTION_ID,
+};
 
 #[tokio::test]
 #[ignore]
@@ -166,7 +30,7 @@ async fn home_reports_the_remote_home_directory() {
 #[ignore]
 async fn list_sorts_directories_before_files() {
     let env = env_with_key().await.expect("container env");
-    let root = unique_work_root();
+    let root = unique_work_root("u2");
     mkdirs(&env, &root).await.expect("work root");
     env.client
         .mkdir(&env.sessions, CONNECTION_ID, &format!("{root}/zeta"))
@@ -208,7 +72,7 @@ async fn list_sorts_directories_before_files() {
 #[ignore]
 async fn stat_reports_files_directories_and_missing_paths() {
     let env = env_with_key().await.expect("container env");
-    let root = unique_work_root();
+    let root = unique_work_root("u2");
     mkdirs(&env, &root).await.expect("work root");
     let file = format!("{root}/payload.txt");
     let payload = b"stat me".repeat(64);
@@ -246,7 +110,7 @@ async fn stat_reports_files_directories_and_missing_paths() {
 #[ignore]
 async fn mkdir_creates_a_directory_and_rejects_bad_paths() {
     let env = env_with_key().await.expect("container env");
-    let root = unique_work_root();
+    let root = unique_work_root("u2");
     mkdirs(&env, &root).await.expect("work root");
     env.client
         .mkdir(&env.sessions, CONNECTION_ID, &format!("{root}/created"))
@@ -283,7 +147,7 @@ async fn mkdir_creates_a_directory_and_rejects_bad_paths() {
 #[ignore]
 async fn rename_moves_a_file_and_fails_on_missing_sources() {
     let env = env_with_key().await.expect("container env");
-    let root = unique_work_root();
+    let root = unique_work_root("u2");
     mkdirs(&env, &root).await.expect("work root");
     let source = format!("{root}/before.txt");
     let target = format!("{root}/after.log");
@@ -323,7 +187,7 @@ async fn rename_moves_a_file_and_fails_on_missing_sources() {
 #[ignore]
 async fn delete_removes_files_empty_dirs_and_trees_but_never_root() {
     let env = env_with_key().await.expect("container env");
-    let root = unique_work_root();
+    let root = unique_work_root("u2");
     mkdirs(&env, &root).await.expect("work root");
 
     // A plain file.
@@ -409,7 +273,7 @@ async fn delete_removes_files_empty_dirs_and_trees_but_never_root() {
 #[ignore]
 async fn read_returns_whole_small_payloads_and_truncates_exact_bytes() {
     let env = env_with_key().await.expect("container env");
-    let root = unique_work_root();
+    let root = unique_work_root("u2");
     mkdirs(&env, &root).await.expect("work root");
     let file = format!("{root}/pattern.bin");
     let payload: Vec<u8> = (0..1024u32).map(|byte| (byte % 251) as u8).collect();
@@ -471,7 +335,7 @@ async fn read_returns_whole_small_payloads_and_truncates_exact_bytes() {
 #[ignore]
 async fn write_round_trips_atomically_overwrites_and_enforces_the_cap() {
     let env = env_with_key().await.expect("container env");
-    let root = unique_work_root();
+    let root = unique_work_root("u2");
     mkdirs(&env, &root).await.expect("work root");
     let file = format!("{root}/round-trip.bin");
 
@@ -545,4 +409,3 @@ async fn write_round_trips_atomically_overwrites_and_enforces_the_cap() {
     );
     cleanup(&env, &root).await;
 }
-
