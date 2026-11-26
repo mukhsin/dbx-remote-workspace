@@ -165,6 +165,33 @@ fn parse_offset(bytes: &[u8], pos: usize) -> Option<(i64, usize)> {
     }
 }
 
+// Renders a TimeKey for the search wire payload (`ts`). A Utc key is shown
+// as UTC civil time; a naive key round-trips what the file said.
+pub(crate) fn format_time(key: TimeKey) -> String {
+    let (year, month, day) = civil_from_days(key.secs.div_euclid(86_400));
+    let rem = key.secs.rem_euclid(86_400);
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}",
+        rem / 3_600,
+        rem % 3_600 / 60,
+        rem % 60
+    )
+}
+
+// Howard Hinnant's civil_from_days, the inverse of days_from_civil.
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if month <= 2 { year + 1 } else { year }, month, day)
+}
+
 // Howard Hinnant's days_from_civil, ported unchanged from the reference.
 fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
@@ -257,6 +284,31 @@ mod tests {
         ] {
             assert_eq!(parse_time(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn format_time_round_trips_a_parsed_timestamp() {
+        assert_eq!(
+            format_time(parse_time("2026-11-25 14:30:05").unwrap()),
+            "2026-11-25 14:30:05"
+        );
+        assert_eq!(
+            format_time(parse_time("1970-01-01").unwrap()),
+            "1970-01-01 00:00:00"
+        );
+    }
+
+    #[test]
+    fn format_time_renders_a_utc_key_as_utc() {
+        assert_eq!(
+            format_time(parse_time("2026-11-25T14:30:05Z").unwrap()),
+            "2026-11-25 14:30:05"
+        );
+        // 00:30 at +02:00 is 22:30 the day before in UTC.
+        assert_eq!(
+            format_time(parse_time("2026-01-01 00:30:00+02:00").unwrap()),
+            "2025-12-31 22:30:00"
+        );
     }
 
     #[test]
