@@ -57,8 +57,8 @@ pub(crate) struct CustomParser {
 
 impl CustomParser {
     pub(crate) fn new(pattern: &str) -> Result<Self, String> {
-        let regex = Regex::new(pattern)
-            .map_err(|error| format!("invalid regular expression: {error}"))?;
+        let regex =
+            Regex::new(pattern).map_err(|error| format!("invalid regular expression: {error}"))?;
         if !regex
             .capture_names()
             .flatten()
@@ -141,7 +141,7 @@ pub(crate) fn detect(sample: &str, custom: Option<&CustomParser>) -> Detection {
         let ratio = matches as f32 / lines.len() as f32;
         if best
             .as_ref()
-            .map_or(true, |(_, _, best_ratio)| ratio > *best_ratio)
+            .is_none_or(|(_, _, best_ratio)| ratio > *best_ratio)
         {
             best = Some((parser, matches, ratio));
         }
@@ -439,14 +439,11 @@ fn parse_custom(custom: &CustomParser, text: &str, base: ParseBase) -> Vec<Entry
     let mut leading: Option<Builder> = None;
 
     for (index, line) in lines(text).into_iter().enumerate() {
-        let captures = custom
-            .regex
-            .captures(line.content)
-            .filter(|captures| {
-                captures
-                    .name("timestamp")
-                    .is_some_and(|matched| !matched.as_str().is_empty())
-            });
+        let captures = custom.regex.captures(line.content).filter(|captures| {
+            captures
+                .name("timestamp")
+                .is_some_and(|matched| !matched.as_str().is_empty())
+        });
         if let Some(captures) = captures {
             if let Some(builder) = current.take() {
                 entries.push(builder.finish());
@@ -460,9 +457,10 @@ fn parse_custom(custom: &CustomParser, text: &str, base: ParseBase) -> Vec<Entry
             let level = captures
                 .name("level")
                 .and_then(|matched| Level::from_token(matched.as_str()));
-            let message = captures
-                .name("message")
-                .map_or_else(|| line.content.to_string(), |matched| matched.as_str().to_string());
+            let message = captures.name("message").map_or_else(
+                || line.content.to_string(),
+                |matched| matched.as_str().to_string(),
+            );
             let fields = custom_fields(custom, &captures);
             let mut builder = Builder::new(index, base, &line, time, level, message);
             builder.fields = fields;
@@ -698,7 +696,9 @@ mod tests {
         );
         assert_eq!(
             entries[1].offset,
-            JSON_LINES.find("{\"timestamp\":\"2026-11-20T15:05:14.000Z\"").unwrap() as u64
+            JSON_LINES
+                .find("{\"timestamp\":\"2026-11-20T15:05:14.000Z\"")
+                .unwrap() as u64
         );
         assert_eq!(entries[1].message, "ok");
         assert_eq!(field(&entries[1], "nested.deep.value"), Some("v"));
@@ -720,9 +720,8 @@ mod tests {
 
     #[test]
     fn compact_json_payload_inside_message_is_extracted() {
-        let line = log4j_line(
-            r#"Request Message={"applicationId":123,"custInfo":{"name":"Aiban"}}"#,
-        );
+        let line =
+            log4j_line(r#"Request Message={"applicationId":123,"custInfo":{"name":"Aiban"}}"#);
         let entries = Parser::Log4j.parse(&line, base());
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].message, "Request Message=");
@@ -789,7 +788,13 @@ mod tests {
     #[test]
     fn custom_parser_uses_named_groups() {
         let custom = CustomParser::new(CUSTOM_PATTERN).unwrap();
-        let entries = Parser::Custom(custom).parse(CUSTOM, ParseBase { offset: 100, line: 7 });
+        let entries = Parser::Custom(custom).parse(
+            CUSTOM,
+            ParseBase {
+                offset: 100,
+                line: 7,
+            },
+        );
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].no, 7);
         assert_eq!(entries[0].offset, 100);
@@ -921,7 +926,10 @@ mod tests {
         );
         let entries = Parser::Log4j.parse(text, base());
         assert_eq!(entries.len(), 2);
-        assert_eq!(entries[0].text, "2026-11-20 15:05:13,147 INFO com.ebworx.Foo (Foo.java:10) - first\ncontinuation");
+        assert_eq!(
+            entries[0].text,
+            "2026-11-20 15:05:13,147 INFO com.ebworx.Foo (Foo.java:10) - first\ncontinuation"
+        );
         assert!(!entries[0].text.contains('\r'));
         assert_eq!(entries[0].line_count, 2);
         assert_eq!(

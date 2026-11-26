@@ -97,11 +97,7 @@ impl TransferEngine {
     /// envelope plus a binary event `sftp/download/<taskId>` carrying
     /// `[offset BE | data]` — the frontend assembles the file from those
     /// frames, ordered by the SDK's per-channel lane.
-    pub(crate) async fn next_chunk(
-        &self,
-        task_id: &str,
-        offset: u64,
-    ) -> Result<Value, String> {
+    pub(crate) async fn next_chunk(&self, task_id: &str, offset: u64) -> Result<Value, String> {
         let download = {
             self.downloads()
                 .get(task_id)
@@ -118,7 +114,9 @@ impl TransferEngine {
         }
         let remaining = download.size.saturating_sub(offset);
         let requested = remaining.min(TRANSFER_CHUNK_SIZE as u64) as usize;
-        let chunk = self.read_download_chunk(&download, offset, requested).await?;
+        let chunk = self
+            .read_download_chunk(&download, offset, requested)
+            .await?;
         let length = chunk.len();
         let next_offset = offset.saturating_add(length as u64);
         let mut payload = Vec::with_capacity(8 + length);
@@ -224,10 +222,7 @@ impl TransferEngine {
     /// `sftp/download/finish`: the task must be fully drained — an
     /// incomplete download is an error and stays failed (browser mode has
     /// nothing to finalize locally; the workbench holds the bytes).
-    pub(crate) async fn complete_download(
-        &self,
-        task_id: &str,
-    ) -> Result<Value, String> {
+    pub(crate) async fn complete_download(&self, task_id: &str) -> Result<Value, String> {
         let download = self
             .downloads()
             .remove(task_id)
@@ -319,7 +314,10 @@ mod tests {
             .await
             .expect_err("incomplete finish");
         assert_eq!(error, "Download is incomplete: received 8 of 16 bytes");
-        assert!(engine.downloads().get("t-half").is_none(), "task left the registry");
+        assert!(
+            engine.downloads().get("t-half").is_none(),
+            "task left the registry"
+        );
         let status = engine.transfer_status("t-half").expect("terminal row");
         assert_eq!(status["status"], "failed");
         assert_eq!(status["error"], error);
@@ -327,7 +325,10 @@ mod tests {
         engine
             .downloads()
             .insert("t-full".to_string(), download_state(16, 16));
-        let finished = engine.complete_download("t-full").await.expect("full finish");
+        let finished = engine
+            .complete_download("t-full")
+            .await
+            .expect("full finish");
         assert_eq!(finished["success"], true);
         assert_eq!(finished["taskId"], "t-full");
         let status = engine.transfer_status("t-full").expect("terminal row");
@@ -354,7 +355,10 @@ mod tests {
             .await
             .expect("cancel");
         assert_eq!(cancelled["success"], true);
-        assert!(engine.downloads().get("t-dl").is_none(), "task left the registry");
+        assert!(
+            engine.downloads().get("t-dl").is_none(),
+            "task left the registry"
+        );
         let status = engine.transfer_status("t-dl").expect("terminal row");
         assert_eq!(status["status"], "cancelled");
         assert_eq!(status["transferred"], 8);

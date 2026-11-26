@@ -21,7 +21,9 @@ use crate::logs::filter::{context_window, paginate, FilterSet};
 use crate::logs::parser::{detect, CustomParser, ParseBase, Parser, ParserKind};
 use crate::logs::payload;
 use crate::logs::reader;
-use crate::logs::{EXPORT_MAX_BYTES, EXPORT_MAX_LINES, EXPORT_MAX_SCAN, MAX_PAGE_SIZE, MAX_RETURN_LINES};
+use crate::logs::{
+    EXPORT_MAX_BYTES, EXPORT_MAX_LINES, EXPORT_MAX_SCAN, MAX_PAGE_SIZE, MAX_RETURN_LINES,
+};
 use crate::sftp::SessionLease;
 
 // Where file bytes come from, so the engine reads the same way over SFTP and
@@ -217,7 +219,7 @@ pub(crate) async fn search<S: ByteSource>(
             (request
                 .forced
                 .as_ref()
-                .map_or(true, |parser| parser.kind() == cached.parser))
+                .is_none_or(|parser| parser.kind() == cached.parser))
             .then(|| build_page(cached.parser, &cached.entries, &request))
         })
     };
@@ -225,7 +227,10 @@ pub(crate) async fn search<S: ByteSource>(
         return Ok(outcome);
     }
     let (parser, entries) = load_entries(source, request.forced.clone(), request.custom).await?;
-    cache.lock().expect("parse cache").put(key, parser, &entries);
+    cache
+        .lock()
+        .expect("parse cache")
+        .put(key, parser, &entries);
     Ok(build_page(parser, &entries, &request))
 }
 
@@ -239,10 +244,7 @@ pub(crate) struct OpenSummary {
 }
 
 fn count_continuations(entries: &[Entry]) -> usize {
-    let lines: usize = entries
-        .iter()
-        .map(|entry| entry.line_count as usize)
-        .sum();
+    let lines: usize = entries.iter().map(|entry| entry.line_count as usize).sum();
     lines - entries.len()
 }
 
@@ -259,12 +261,13 @@ pub(crate) async fn open<S: ByteSource>(
     let cached = {
         let mut guard = cache.lock().expect("parse cache");
         guard.get(key).and_then(|cached| {
-            (forced.as_ref().map_or(true, |parser| parser.kind() == cached.parser)).then(|| {
-                OpenSummary {
-                    parser: cached.parser,
-                    entries: cached.entries.len(),
-                    continuation_lines: count_continuations(&cached.entries),
-                }
+            (forced
+                .as_ref()
+                .is_none_or(|parser| parser.kind() == cached.parser))
+            .then(|| OpenSummary {
+                parser: cached.parser,
+                entries: cached.entries.len(),
+                continuation_lines: count_continuations(&cached.entries),
             })
         })
     };
@@ -272,7 +275,10 @@ pub(crate) async fn open<S: ByteSource>(
         return Ok(summary);
     }
     let (parser, entries) = load_entries(source, forced, custom).await?;
-    cache.lock().expect("parse cache").put(key, parser, &entries);
+    cache
+        .lock()
+        .expect("parse cache")
+        .put(key, parser, &entries);
     Ok(OpenSummary {
         parser,
         entries: entries.len(),
@@ -442,9 +448,13 @@ pub(crate) async fn export_chunk<S: ByteSource>(
             .map_or(0, |position| position + 1)
     };
     let text = String::from_utf8_lossy(&data[..cut]);
-    let entries = request
-        .parser
-        .parse(&text, ParseBase { offset: start, line: 0 });
+    let entries = request.parser.parse(
+        &text,
+        ParseBase {
+            offset: start,
+            line: 0,
+        },
+    );
     // Without EOF the last parsed entry may still gain continuation lines in
     // the next chunk, so it is left for the next cursor position (which is
     // its own start offset). Only the pathological forced cut skips this,
@@ -557,7 +567,11 @@ mod tests {
     }
 
     impl ByteSource for MemoryFile {
-        async fn read_chunk(&self, offset: u64, max_bytes: usize) -> Result<(Vec<u8>, bool), String> {
+        async fn read_chunk(
+            &self,
+            offset: u64,
+            max_bytes: usize,
+        ) -> Result<(Vec<u8>, bool), String> {
             self.reads.set(self.reads.get() + 1);
             let start = (offset as usize).min(self.bytes.len());
             let end = (start + max_bytes).min(self.bytes.len());
@@ -593,7 +607,12 @@ mod tests {
         }
     }
 
-    fn request<'a>(filter: &'a FilterSet, page: usize, page_size: usize, sort: Sort) -> SearchRequest<'a> {
+    fn request<'a>(
+        filter: &'a FilterSet,
+        page: usize,
+        page_size: usize,
+        sort: Sort,
+    ) -> SearchRequest<'a> {
         SearchRequest {
             forced: None,
             custom: None,
@@ -620,22 +639,36 @@ mod tests {
         let cache = Mutex::new(ParseCache::new());
         let filter = no_filter();
 
-        let page2 = search(&source, &cache, "c:/a.log", request(&filter, 2, 2, Sort::Asc))
-            .await
-            .unwrap()
-            .page;
+        let page2 = search(
+            &source,
+            &cache,
+            "c:/a.log",
+            request(&filter, 2, 2, Sort::Asc),
+        )
+        .await
+        .unwrap()
+        .page;
         assert_eq!(page2.total, 6);
         assert_eq!(page2.page, 2);
         assert_eq!(page2.page_size, 2);
         assert_eq!(
-            page2.entries.iter().map(|entry| entry.no).collect::<Vec<_>>(),
+            page2
+                .entries
+                .iter()
+                .map(|entry| entry.no)
+                .collect::<Vec<_>>(),
             vec![3, 4]
         );
 
-        let past = search(&source, &cache, "c:/a.log", request(&filter, 9, 2, Sort::Asc))
-            .await
-            .unwrap()
-            .page;
+        let past = search(
+            &source,
+            &cache,
+            "c:/a.log",
+            request(&filter, 9, 2, Sort::Asc),
+        )
+        .await
+        .unwrap()
+        .page;
         assert_eq!(past.total, 6);
         assert!(past.entries.is_empty());
     }
@@ -667,7 +700,13 @@ mod tests {
             .collect();
         assert_eq!(
             levels,
-            vec![Some("INFO"), Some("ERROR"), Some("INFO"), Some("ERROR"), Some("INFO")]
+            vec![
+                Some("INFO"),
+                Some("ERROR"),
+                Some("INFO"),
+                Some("ERROR"),
+                Some("INFO")
+            ]
         );
     }
 
@@ -683,12 +722,18 @@ mod tests {
 
         let and = FilterSet::compile(
             Join::And,
-            vec![Condition::Level(Level::Error), Condition::Keyword("disk".into())],
+            vec![
+                Condition::Level(Level::Error),
+                Condition::Keyword("disk".into()),
+            ],
         )
         .unwrap();
         let or = FilterSet::compile(
             Join::Or,
-            vec![Condition::Level(Level::Error), Condition::Keyword("disk".into())],
+            vec![
+                Condition::Level(Level::Error),
+                Condition::Keyword("disk".into()),
+            ],
         )
         .unwrap();
 
@@ -714,16 +759,26 @@ mod tests {
         let cache = Mutex::new(ParseCache::new());
         let filter = no_filter();
 
-        search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
-            .await
-            .unwrap();
+        search(
+            &source,
+            &cache,
+            "c:/a.log",
+            request(&filter, 1, 10, Sort::Asc),
+        )
+        .await
+        .unwrap();
         let reads_after_first = source.reads();
         assert!(reads_after_first > 0);
 
         let error_filter = level_filter(Level::Error);
-        let second = search(&source, &cache, "c:/a.log", request(&error_filter, 2, 1, Sort::Asc))
-            .await
-            .unwrap();
+        let second = search(
+            &source,
+            &cache,
+            "c:/a.log",
+            request(&error_filter, 2, 1, Sort::Asc),
+        )
+        .await
+        .unwrap();
         assert_eq!(source.reads(), reads_after_first);
         assert_eq!(second.page.total, 0, "level filter sees no INFO entries");
         assert_eq!(cache.lock().expect("parse cache").len(), 1);
@@ -736,13 +791,23 @@ mod tests {
         let cache = Mutex::new(ParseCache::with_bounds(4, 10));
         let filter = no_filter();
 
-        search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
-            .await
-            .unwrap();
+        search(
+            &source,
+            &cache,
+            "c:/a.log",
+            request(&filter, 1, 10, Sort::Asc),
+        )
+        .await
+        .unwrap();
         let reads_after_first = source.reads();
-        search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
-            .await
-            .unwrap();
+        search(
+            &source,
+            &cache,
+            "c:/a.log",
+            request(&filter, 1, 10, Sort::Asc),
+        )
+        .await
+        .unwrap();
         assert!(source.reads() > reads_after_first);
         assert_eq!(cache.lock().expect("parse cache").len(), 0);
     }
@@ -790,21 +855,34 @@ mod tests {
         let cache = Mutex::new(ParseCache::new());
         let filter = no_filter();
 
-        let page = search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
-            .await
-            .unwrap()
-            .page;
+        let page = search(
+            &source,
+            &cache,
+            "c:/a.log",
+            request(&filter, 1, 10, Sort::Asc),
+        )
+        .await
+        .unwrap()
+        .page;
         let value = serde_json::to_value(&page).unwrap();
-        let mut envelope_keys: Vec<&str> =
-            value.as_object().unwrap().keys().map(String::as_str).collect();
+        let mut envelope_keys: Vec<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
         envelope_keys.sort_unstable();
         assert_eq!(
             envelope_keys,
             vec!["entries", "page", "pageSize", "total", "truncated"]
         );
         let entry = &value["entries"][0];
-        let mut entry_keys: Vec<&str> =
-            entry.as_object().unwrap().keys().map(String::as_str).collect();
+        let mut entry_keys: Vec<&str> = entry
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
         entry_keys.sort_unstable();
         assert_eq!(entry_keys, vec!["level", "message", "no", "raw", "ts"]);
         assert_eq!(entry["no"], 1);
@@ -813,10 +891,15 @@ mod tests {
 
         let plain = MemoryFile::new(b"bare line without a timestamp\n");
         let plain_cache = Mutex::new(ParseCache::new());
-        let plain_page = search(&plain, &plain_cache, "c:/b.log", request(&filter, 1, 10, Sort::Asc))
-            .await
-            .unwrap()
-            .page;
+        let plain_page = search(
+            &plain,
+            &plain_cache,
+            "c:/b.log",
+            request(&filter, 1, 10, Sort::Asc),
+        )
+        .await
+        .unwrap()
+        .page;
         let plain_value = serde_json::to_value(&plain_page).unwrap();
         let mut plain_keys: Vec<&str> = plain_value["entries"][0]
             .as_object()
@@ -840,10 +923,15 @@ mod tests {
         let cache = Mutex::new(ParseCache::new());
         let filter = level_filter(Level::Error);
 
-        let page = search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
-            .await
-            .unwrap()
-            .page;
+        let page = search(
+            &source,
+            &cache,
+            "c:/a.log",
+            request(&filter, 1, 10, Sort::Asc),
+        )
+        .await
+        .unwrap()
+        .page;
         assert_eq!(page.total, 1);
         let entry = &page.entries[0];
         assert_eq!(entry.message, "boom");
@@ -861,9 +949,14 @@ mod tests {
         let cache = Mutex::new(ParseCache::new());
         let filter = no_filter();
 
-        let auto = search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
-            .await
-            .unwrap();
+        let auto = search(
+            &source,
+            &cache,
+            "c:/a.log",
+            request(&filter, 1, 10, Sort::Asc),
+        )
+        .await
+        .unwrap();
         assert_eq!(auto.parser, ParserKind::JsonLines);
         assert_eq!(auto.page.total, 2);
 
@@ -876,7 +969,9 @@ mod tests {
         let level = level_filter(Level::Error);
         let mut forced_level = request(&level, 1, 10, Sort::Asc);
         forced_level.forced = Some(Parser::PlainText);
-        let filtered = search(&source, &cache, "c:/a.log", forced_level).await.unwrap();
+        let filtered = search(&source, &cache, "c:/a.log", forced_level)
+            .await
+            .unwrap();
         assert_eq!(filtered.parser, ParserKind::PlainText);
         assert_eq!(filtered.page.total, 0);
     }
@@ -900,10 +995,15 @@ mod tests {
         // the cache and reads no new bytes.
         let reads_after_open = source.reads();
         let filter = no_filter();
-        let page = search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
-            .await
-            .unwrap()
-            .page;
+        let page = search(
+            &source,
+            &cache,
+            "c:/a.log",
+            request(&filter, 1, 10, Sort::Asc),
+        )
+        .await
+        .unwrap()
+        .page;
         assert_eq!(page.total, 2);
         assert_eq!(source.reads(), reads_after_open);
     }
@@ -977,13 +1077,19 @@ mod tests {
 
     #[tokio::test]
     async fn export_stops_at_the_byte_cap_on_an_entry_boundary() {
-        let lines: Vec<String> = (1..=300).map(|no| format!("{:09}-{}", no, "x".repeat(9_990))).collect();
+        let lines: Vec<String> = (1..=300)
+            .map(|no| format!("{:09}-{}", no, "x".repeat(9_990)))
+            .collect();
         let filter = no_filter();
         let (source, req) = plain_export_request(&lines, &filter, ExportCursor::default());
 
         let chunk = export_chunk(&source, req).await.unwrap();
         assert!(!chunk.eof);
-        assert!(chunk.lines.len() < 150, "byte cap engaged: {}", chunk.lines.len());
+        assert!(
+            chunk.lines.len() < 150,
+            "byte cap engaged: {}",
+            chunk.lines.len()
+        );
         // 10_001 bytes per line; the resume offset lands on a line start.
         assert_eq!(chunk.next_offset % 10_001, 0);
         assert_eq!(chunk.lines.first().unwrap(), &lines[0]);

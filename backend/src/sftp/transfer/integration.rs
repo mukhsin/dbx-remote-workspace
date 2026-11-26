@@ -18,14 +18,14 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
-use crate::sftp::client::SftpClient;
-use crate::sftp::container_env::{
-    cleanup, env_with_key, mkdirs, unique_work_root, TestEnv, CONNECTION_ID,
-};
 use super::events::TransferEvents;
 use super::registry::TransferEngine;
 use super::test_support::RecordingEvents;
 use super::TRANSFER_CHUNK_SIZE;
+use crate::sftp::client::SftpClient;
+use crate::sftp::container_env::{
+    cleanup, env_with_key, mkdirs, unique_work_root, TestEnv, CONNECTION_ID,
+};
 
 /// Deterministic pseudo-random bytes (xorshift), so a corrupted region is
 /// reproducible from the assertion message alone.
@@ -162,7 +162,10 @@ async fn upload_round_trip_commits_the_exact_bytes() {
         .await
         .expect("read committed file");
     assert!(!truncated);
-    assert_eq!(data, payload, "committed bytes must equal the local payload");
+    assert_eq!(
+        data, payload,
+        "committed bytes must equal the local payload"
+    );
     assert_sha256_matches(&data, &payload);
 
     // No staging leftovers beside the target.
@@ -172,9 +175,14 @@ async fn upload_round_trip_commits_the_exact_bytes() {
         .await
         .expect("list root");
     assert!(
-        leftovers.iter().all(|entry| !entry.name.contains(".dbx-upload-")),
+        leftovers
+            .iter()
+            .all(|entry| !entry.name.contains(".dbx-upload-")),
         "staging files must be gone after the commit: {:?}",
-        leftovers.iter().map(|entry| &entry.name).collect::<Vec<_>>()
+        leftovers
+            .iter()
+            .map(|entry| &entry.name)
+            .collect::<Vec<_>>()
     );
     cleanup(&env, &root).await;
 }
@@ -243,7 +251,11 @@ async fn download_round_trip_reassembles_the_exact_bytes() {
     assert_eq!(assembled, payload, "reassembled bytes must equal the seed");
     assert_sha256_matches(&assembled, &payload);
 
-    let finished = live.engine.complete_download(&task_id).await.expect("finish");
+    let finished = live
+        .engine
+        .complete_download(&task_id)
+        .await
+        .expect("finish");
     assert_eq!(finished["success"], true);
     assert_eq!(finished["taskId"], task_id);
     let terminal = live
@@ -275,7 +287,12 @@ async fn cancel_mid_upload_cleans_remote_and_local_state() {
         .engine
         .transfer_dir
         .join(format!("upload-{task_id}.part"));
-    push_chunks(&live.engine, &task_id, &payload[..3 * TRANSFER_CHUNK_SIZE], 0);
+    push_chunks(
+        &live.engine,
+        &task_id,
+        &payload[..3 * TRANSFER_CHUNK_SIZE],
+        0,
+    );
     assert!(spool.exists(), "spool holds the prefix");
 
     let cancelled = live
@@ -294,7 +311,11 @@ async fn cancel_mid_upload_cleans_remote_and_local_state() {
     // Local: spool and meta are gone.
     assert!(!spool.exists(), "spool removed");
     assert!(
-        !live.engine.transfer_dir.join(format!("upload-{task_id}.json")).exists(),
+        !live
+            .engine
+            .transfer_dir
+            .join(format!("upload-{task_id}.json"))
+            .exists(),
         "meta removed"
     );
     // Remote: no staging file beside the target (cancel removes it early,
@@ -306,7 +327,9 @@ async fn cancel_mid_upload_cleans_remote_and_local_state() {
         .await
         .expect("list root");
     assert!(
-        entries.iter().all(|entry| !entry.name.contains(".dbx-upload-")),
+        entries
+            .iter()
+            .all(|entry| !entry.name.contains(".dbx-upload-")),
         "no staging leftovers on the remote: {:?}",
         entries.iter().map(|entry| &entry.name).collect::<Vec<_>>()
     );
@@ -316,7 +339,12 @@ async fn cancel_mid_upload_cleans_remote_and_local_state() {
     let second_payload = payload_bytes(1024);
     let second = live
         .engine
-        .start_upload(CONNECTION_ID, &second_target, second_payload.len() as u64, None)
+        .start_upload(
+            CONNECTION_ID,
+            &second_target,
+            second_payload.len() as u64,
+            None,
+        )
         .await
         .expect("start after cancel");
     let second_task = second["taskId"].as_str().unwrap().to_string();
@@ -329,7 +357,13 @@ async fn cancel_mid_upload_cleans_remote_and_local_state() {
     assert_eq!(terminal["status"], "completed", "{terminal}");
     let (data, _) = env
         .client
-        .read(&env.sessions, CONNECTION_ID, &second_target, 0, second_payload.len())
+        .read(
+            &env.sessions,
+            CONNECTION_ID,
+            &second_target,
+            0,
+            second_payload.len(),
+        )
         .await
         .expect("read back after cancel");
     assert_eq!(data, second_payload);
@@ -353,12 +387,7 @@ async fn resume_completes_an_interrupted_upload() {
         .await
         .expect("start upload");
     let task_id = started["taskId"].as_str().unwrap().to_string();
-    push_chunks(
-        &live.engine,
-        &task_id,
-        &payload[..TRANSFER_CHUNK_SIZE],
-        0,
-    );
+    push_chunks(&live.engine, &task_id, &payload[..TRANSFER_CHUNK_SIZE], 0);
     let incomplete = live
         .engine
         .finish_upload(&task_id)
@@ -389,13 +418,21 @@ async fn resume_completes_an_interrupted_upload() {
     // Resume under the same task id: the offset is the spooled prefix.
     let resumed = live
         .engine
-        .start_upload(CONNECTION_ID, &target, payload.len() as u64, Some(task_id.clone()))
+        .start_upload(
+            CONNECTION_ID,
+            &target,
+            payload.len() as u64,
+            Some(task_id.clone()),
+        )
         .await
         .expect("resume");
     assert_eq!(resumed["taskId"], task_id);
     assert_eq!(resumed["resumeOffset"], TRANSFER_CHUNK_SIZE as u64);
     push_chunks(&live.engine, &task_id, &payload, TRANSFER_CHUNK_SIZE as u64);
-    live.engine.finish_upload(&task_id).await.expect("resumed finish");
+    live.engine
+        .finish_upload(&task_id)
+        .await
+        .expect("resumed finish");
     let terminal = await_terminal(&live.engine, &task_id).await;
     assert_eq!(terminal["status"], "completed", "{terminal}");
 

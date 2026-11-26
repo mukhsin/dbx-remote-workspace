@@ -36,12 +36,13 @@ impl Level {
     // Tokens split on non-alphanumeric boundaries, so "[ERROR]" is ERROR while
     // "ERR" and "ERRORS" are not.
     pub(crate) fn from_token(text: &str) -> Option<Level> {
-        text.split(|c: char| !c.is_alphanumeric()).find_map(|token| {
-            LEVELS
-                .iter()
-                .copied()
-                .find(|level| token.eq_ignore_ascii_case(level.as_str()))
-        })
+        text.split(|c: char| !c.is_alphanumeric())
+            .find_map(|token| {
+                LEVELS
+                    .iter()
+                    .copied()
+                    .find(|level| token.eq_ignore_ascii_case(level.as_str()))
+            })
     }
 
     pub(crate) fn as_str(&self) -> &'static str {

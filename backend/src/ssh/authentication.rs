@@ -11,8 +11,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use russh::client::{AuthResult, Handle};
-use russh::keys::key::PrivateKeyWithHashAlg;
 use russh::keys::decode_secret_key;
+use russh::keys::key::PrivateKeyWithHashAlg;
 use russh::{MethodKind, MethodSet};
 
 use crate::model::ConnectionProfile;
@@ -219,8 +219,7 @@ fn keyboard_interactive_challenge_context(name: &str, instructions: &str) -> Str
 /// question. The stored password is only sent to prompts whose wording
 /// matches; anything else goes to the user dialog, so a hostile server
 /// cannot harvest the password by asking an arbitrary question.
-const PASSWORD_PROMPT_PATTERNS: &[&str] =
-    &["password", "passphrase", "pass phrase", "passcode"];
+const PASSWORD_PROMPT_PATTERNS: &[&str] = &["password", "passphrase", "pass phrase", "passcode"];
 
 fn prompt_asks_for_password(text: &str) -> bool {
     let normalized = sanitize_prompt_hint(text);
@@ -348,8 +347,7 @@ pub(crate) async fn authenticate_keyboard_interactive(
                     // A genuinely interactive question (rotating hardware or
                     // app token, SMS code, custom MFA wording): ask the user
                     // so one-time values never need to be stored as secrets.
-                    let challenge =
-                        keyboard_interactive_manual_challenge(&context, &prompt.prompt);
+                    let challenge = keyboard_interactive_manual_challenge(&context, &prompt.prompt);
                     let value = prompt_broker
                         .request_keyboard_interactive_answer(
                             &connection.host,
@@ -388,8 +386,9 @@ pub(crate) async fn authenticate_private_key_result(
     let key_text = normalize_private_key_text(&connection.private_key);
     let stored_passphrase = (!connection.private_key_passphrase.is_empty())
         .then_some(connection.private_key_passphrase.as_str());
-    let private_key = decode_secret_key(&key_text, stored_passphrase)
-        .map_err(|error| private_key_decode_failure(&key_text, &error, stored_passphrase.is_some()))?;
+    let private_key = decode_secret_key(&key_text, stored_passphrase).map_err(|error| {
+        private_key_decode_failure(&key_text, &error, stored_passphrase.is_some())
+    })?;
     let hash = session
         .best_supported_rsa_hash()
         .await
@@ -746,7 +745,10 @@ mod tests {
         // the step advertisement allows password/KI, they must not be blind-
         // tried.
         let none = method_set(&[MethodKind::PublicKey]);
-        let step = auth_failure(&[MethodKind::Password, MethodKind::KeyboardInteractive], false);
+        let step = auth_failure(
+            &[MethodKind::Password, MethodKind::KeyboardInteractive],
+            false,
+        );
         assert!(!reconcile_advertised(
             Some(&none),
             &step,
@@ -910,12 +912,10 @@ mod tests {
 
     #[test]
     fn private_key_decode_failure_names_public_keys_and_encrypted_keys() {
-        let public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB1234567890abcdefghijklmnopqrstuvwxyz me@host";
-        let message = private_key_decode_failure(
-            public,
-            &russh::keys::Error::CouldNotReadKey,
-            false,
-        );
+        let public =
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB1234567890abcdefghijklmnopqrstuvwxyz me@host";
+        let message =
+            private_key_decode_failure(public, &russh::keys::Error::CouldNotReadKey, false);
         assert!(message.contains("PUBLIC key"));
 
         let message = private_key_decode_failure(

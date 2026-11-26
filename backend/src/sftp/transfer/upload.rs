@@ -33,7 +33,9 @@ use super::{MAX_TRANSFER_SIZE, TRANSFER_CHUNK_SIZE, TRANSFER_PROGRESS_EVENT};
 /// The declared-size gate of `start_upload` (reference: ssh.rs:6575).
 pub(crate) fn ensure_transfer_size(size: u64) -> Result<(), String> {
     if size > MAX_TRANSFER_SIZE {
-        Err(format!("Transfers are limited to {MAX_TRANSFER_SIZE} bytes"))
+        Err(format!(
+            "Transfers are limited to {MAX_TRANSFER_SIZE} bytes"
+        ))
     } else {
         Ok(())
     }
@@ -139,9 +141,7 @@ impl TransferEngine {
         // Sidecar meta: lets a later resume validate the file identity
         // (remote path + size) without trusting caller-supplied values.
         write_upload_meta(
-            &self
-                .transfer_dir
-                .join(format!("upload-{task_id}.json")),
+            &self.transfer_dir.join(format!("upload-{task_id}.json")),
             &json!({ "remotePath": remote_path, "size": size }),
         )?;
         self.uploads().insert(
@@ -188,7 +188,9 @@ impl TransferEngine {
             return Err("Upload chunk exceeds the negotiated chunk size".to_string());
         }
         let mut uploads = self.uploads();
-        let upload = uploads.get_mut(task_id).ok_or("Upload task was not found")?;
+        let upload = uploads
+            .get_mut(task_id)
+            .ok_or("Upload task was not found")?;
         validate_chunk(upload.received, upload.expected_size, offset, chunk.len())?;
         upload
             .file
@@ -237,10 +239,7 @@ impl TransferEngine {
     /// the upload was cancelled mid-flight even though nothing was wrong.
     /// The background task reports exclusively through progress events,
     /// which no deadline can kill; `phase: "uploading"` marks its events.
-    pub(crate) async fn finish_upload(
-        self: &Arc<Self>,
-        task_id: &str,
-    ) -> Result<Value, String> {
+    pub(crate) async fn finish_upload(self: &Arc<Self>, task_id: &str) -> Result<Value, String> {
         let upload = self
             .uploads()
             .remove(task_id)
@@ -343,10 +342,7 @@ impl TransferEngine {
         cancelled: &Arc<AtomicBool>,
         cancel_reason: &Arc<Mutex<Option<String>>>,
     ) -> Result<(), String> {
-        let session = self
-            .client
-            .session(&self.sessions, connection_id)
-            .await?;
+        let session = self.client.session(&self.sessions, connection_id).await?;
         let (temporary, backup) = remote_transfer_paths(remote_path, task_id)?;
         let mut source = tokio::fs::File::open(local_path)
             .await
@@ -399,9 +395,7 @@ impl TransferEngine {
             }
             transferred = transferred.saturating_add(read as u64);
             transferred_bytes.store(transferred, Ordering::Release);
-            if !progress_throttle
-                .should_emit(expected_size > 0 && transferred >= expected_size)
-            {
+            if !progress_throttle.should_emit(expected_size > 0 && transferred >= expected_size) {
                 continue;
             }
             self.events
@@ -565,15 +559,24 @@ mod tests {
     fn chunk_validation_rejects_mismatch_gap_rewind_and_overrun() {
         // Rewind: an offset below the spooled prefix.
         let error = validate_chunk(256 * 1024, 1024 * 1024, 0, 256 * 1024).unwrap_err();
-        assert!(error.contains("Upload offset mismatch: expected 262144, received 0"), "{error}");
+        assert!(
+            error.contains("Upload offset mismatch: expected 262144, received 0"),
+            "{error}"
+        );
         // Gap: an offset past the spooled prefix.
         let error = validate_chunk(256 * 1024, 1024 * 1024, 512 * 1024, 256 * 1024).unwrap_err();
-        assert!(error.contains("expected 262144, received 524288"), "{error}");
+        assert!(
+            error.contains("expected 262144, received 524288"),
+            "{error}"
+        );
         // Exact continuation passes.
         assert!(validate_chunk(256 * 1024, 1024 * 1024, 256 * 1024, 256 * 1024).is_ok());
         // Overrun past the declared size is refused even when aligned.
         let error = validate_chunk(768 * 1024, 1024 * 1024, 768 * 1024, 512 * 1024).unwrap_err();
-        assert!(error.contains("Upload exceeds the declared file size"), "{error}");
+        assert!(
+            error.contains("Upload exceeds the declared file size"),
+            "{error}"
+        );
         // The final chunk may land exactly on the declared size.
         assert!(validate_chunk(768 * 1024, 1024 * 1024, 768 * 1024, 256 * 1024).is_ok());
     }
@@ -613,7 +616,10 @@ mod tests {
             .start_upload("conn-1", "/tmp/big.bin", MAX_TRANSFER_SIZE + 1, None)
             .await
             .expect_err("over-limit size refused");
-        assert!(size_error.contains("Transfers are limited to"), "{size_error}");
+        assert!(
+            size_error.contains("Transfers are limited to"),
+            "{size_error}"
+        );
     }
 
     #[tokio::test]
@@ -644,7 +650,10 @@ mod tests {
         let overrun = engine
             .append_upload(&task_id, &frame(700, &payload[..10]))
             .expect_err("past-size chunk must be refused");
-        assert!(overrun.contains("Upload exceeds the declared file size"), "{overrun}");
+        assert!(
+            overrun.contains("Upload exceeds the declared file size"),
+            "{overrun}"
+        );
         let unknown = engine
             .append_upload("no-such-task", &frame(0, &payload[..10]))
             .expect_err("unknown task");
@@ -667,8 +676,9 @@ mod tests {
         // window (final-frame semantics).
         let progress = events.progress();
         assert!(
-            progress.iter().any(|event| event["status"] == "running"
-                && event["transferred"] == 700),
+            progress
+                .iter()
+                .any(|event| event["status"] == "running" && event["transferred"] == 700),
             "final staging frame must emit: {progress:?}"
         );
     }
@@ -686,7 +696,10 @@ mod tests {
         let task_id = started["taskId"].as_str().unwrap().to_string();
         for (index, chunk) in payload.chunks(TRANSFER_CHUNK_SIZE).enumerate() {
             engine
-                .append_upload(&task_id, &frame((index * TRANSFER_CHUNK_SIZE) as u64, chunk))
+                .append_upload(
+                    &task_id,
+                    &frame((index * TRANSFER_CHUNK_SIZE) as u64, chunk),
+                )
                 .expect("chunk");
         }
         let staging: Vec<u64> = events
@@ -695,8 +708,11 @@ mod tests {
             .filter(|event| event["phase"] == "staging" && event["status"] == "running")
             .map(|event| event["transferred"].as_u64().unwrap())
             .collect();
-        assert_eq!(staging, vec![TRANSFER_CHUNK_SIZE as u64, payload.len() as u64],
-            "only the first and final staging frames pass the 250 ms window");
+        assert_eq!(
+            staging,
+            vec![TRANSFER_CHUNK_SIZE as u64, payload.len() as u64],
+            "only the first and final staging frames pass the 250 ms window"
+        );
     }
 
     #[tokio::test]
@@ -714,9 +730,15 @@ mod tests {
             .finish_upload(&task_id)
             .await
             .expect_err("incomplete finish");
-        assert!(error.contains("Upload is incomplete: expected 8, received 2"), "{error}");
+        assert!(
+            error.contains("Upload is incomplete: expected 8, received 2"),
+            "{error}"
+        );
         // The registry entry is gone but the resumable state survives.
-        assert!(engine.uploads().get(&task_id).is_none(), "task left the registry");
+        assert!(
+            engine.uploads().get(&task_id).is_none(),
+            "task left the registry"
+        );
         let (spool, meta) = spool_files(engine, &task_id);
         assert!(spool && meta, "spool and meta kept for resume");
         // The failure is visible to the watchdog as a terminal row.
@@ -724,7 +746,10 @@ mod tests {
         assert_eq!(status["status"], "failed");
         assert_eq!(status["phase"], "staging");
         assert_eq!(status["error"], error);
-        assert!(events.progress().iter().all(|event| event["status"] != "completed"));
+        assert!(events
+            .progress()
+            .iter()
+            .all(|event| event["status"] != "completed"));
     }
 
     #[tokio::test]
@@ -735,7 +760,9 @@ mod tests {
             .await
             .expect("start upload");
         let task_id = started["taskId"].as_str().unwrap().to_string();
-        engine.append_upload(&task_id, &frame(0, b"abcd")).expect("chunk");
+        engine
+            .append_upload(&task_id, &frame(0, b"abcd"))
+            .expect("chunk");
         let finished = engine
             .finish_upload(&task_id)
             .await
@@ -772,7 +799,9 @@ mod tests {
             .await
             .expect("start upload");
         let task_id = started["taskId"].as_str().unwrap().to_string();
-        engine.append_upload(&task_id, &frame(0, b"abc")).expect("prefix");
+        engine
+            .append_upload(&task_id, &frame(0, b"abc"))
+            .expect("prefix");
         engine
             .finish_upload(&task_id)
             .await
@@ -789,7 +818,12 @@ mod tests {
             .expect("tail chunk");
         // Wrong identity / size never re-registers.
         let mismatch = engine
-            .start_upload("conn-1", "/remote/other.bin", 6, Some("no-such".to_string()))
+            .start_upload(
+                "conn-1",
+                "/remote/other.bin",
+                6,
+                Some("no-such".to_string()),
+            )
             .await
             .expect_err("no resumable state behind the id");
         assert!(mismatch.contains("No resumable upload"), "{mismatch}");
@@ -797,7 +831,10 @@ mod tests {
             .start_upload("conn-1", "/remote/resume.bin", 7, Some(task_id.clone()))
             .await
             .expect_err("declared size must match");
-        assert!(size_mismatch.contains("file size does not match"), "{size_mismatch}");
+        assert!(
+            size_mismatch.contains("file size does not match"),
+            "{size_mismatch}"
+        );
     }
 
     #[tokio::test]
@@ -808,7 +845,9 @@ mod tests {
             .await
             .expect("start upload");
         let task_id = started["taskId"].as_str().unwrap().to_string();
-        engine.append_upload(&task_id, &frame(0, b"abc")).expect("chunk");
+        engine
+            .append_upload(&task_id, &frame(0, b"abc"))
+            .expect("chunk");
 
         let cancelled = engine
             .cancel_transfer(&task_id, Some("user"))

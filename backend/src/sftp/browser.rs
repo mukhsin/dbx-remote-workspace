@@ -20,7 +20,7 @@ use serde_json::Value;
 use super::client::{name_encoding, sftp_error, SftpClient};
 use super::metadata::{
     classify_entry_kind, classify_raw_kind, content_type_for_path, format_permissions,
-    raw_stat_json, sort_dirs_first, stat_json, sftp_uri, SftpEntry,
+    raw_stat_json, sftp_uri, sort_dirs_first, stat_json, SftpEntry,
 };
 use super::sftp_name::{escape_wire, is_lossy_wire, join_wire_name, unescape_wire, NameEncoding};
 use crate::security::path_validation::normalize_remote_path;
@@ -57,10 +57,7 @@ impl SftpClient {
     ) -> Result<Vec<SftpEntry>, String> {
         let path = normalize_remote_path(path)?;
         if name_encoding(sessions, connection_id) == NameEncoding::Latin1 {
-            match self
-                .raw_list_entries(sessions, connection_id, &path)
-                .await
-            {
+            match self.raw_list_entries(sessions, connection_id, &path).await {
                 Ok(entries) => {
                     let mut entries = entries;
                     sort_dirs_first(&mut entries);

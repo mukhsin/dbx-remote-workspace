@@ -167,8 +167,7 @@ mod tests {
 
     #[test]
     fn download_payloads_carry_the_file_name_only_where_present() {
-        let start =
-            download_progress_payload("t2", "conn-1", Some("a.log"), 0, 10, "queued");
+        let start = download_progress_payload("t2", "conn-1", Some("a.log"), 0, 10, "queued");
         assert_eq!(start["direction"], "download");
         assert_eq!(start["fileName"], "a.log");
         let chunk = download_progress_payload("t2", "conn-1", None, 10, 10, "running");
@@ -178,7 +177,10 @@ mod tests {
 
     #[test]
     fn cancel_error_names_the_reason_slug() {
-        assert_eq!(upload_cancel_error(Some("user")), "Upload cancelled by user");
+        assert_eq!(
+            upload_cancel_error(Some("user")),
+            "Upload cancelled by user"
+        );
         assert_eq!(
             upload_cancel_error(Some("ack-timeout")),
             "Upload cancelled (ack-timeout)"

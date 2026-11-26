@@ -75,8 +75,7 @@ pub(crate) struct DownloadState {
     pub(crate) file_name: String,
     pub(crate) size: u64,
     pub(crate) next_offset: u64,
-    pub(crate) read_handle:
-        Arc<tokio::sync::Mutex<Option<russh_sftp::client::fs::File>>>,
+    pub(crate) read_handle: Arc<tokio::sync::Mutex<Option<russh_sftp::client::fs::File>>>,
     pub(crate) progress_throttle: super::throttle::ProgressThrottle,
 }
 
@@ -137,11 +136,15 @@ impl TransferEngine {
     }
 
     pub(super) fn finishing(&self) -> MutexGuard<'_, HashMap<String, FinishingUpload>> {
-        self.finishing.lock().unwrap_or_else(PoisonError::into_inner)
+        self.finishing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(super) fn downloads(&self) -> MutexGuard<'_, HashMap<String, DownloadState>> {
-        self.downloads.lock().unwrap_or_else(PoisonError::into_inner)
+        self.downloads
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn terminal(&self) -> MutexGuard<'_, Vec<(std::time::Instant, String, Value)>> {
@@ -154,9 +157,7 @@ impl TransferEngine {
     pub(crate) fn record_terminal(&self, task_id: &str, payload: &Value) {
         let mut terminal = self.terminal();
         let now = std::time::Instant::now();
-        terminal.retain(|(at, _, _)| {
-            now.duration_since(*at).as_millis() < TERMINAL_RETENTION_MS
-        });
+        terminal.retain(|(at, _, _)| now.duration_since(*at).as_millis() < TERMINAL_RETENTION_MS);
         terminal.push((now, task_id.to_string(), payload.clone()));
         if terminal.len() > TERMINAL_RING_CAP {
             let excess = terminal.len() - TERMINAL_RING_CAP;
@@ -269,12 +270,8 @@ impl TransferEngine {
             if let Ok((temporary, _backup)) = remote_transfer_paths(remote_path, task_id) {
                 match self.client.session(&self.sessions, connection_id).await {
                     Ok(session) => {
-                        if let Err(error) =
-                            session.sftp.lock().await.remove_file(temporary).await
-                        {
-                            eprintln!(
-                                "[sftp] cancel cleanup: remote temp not removed: {error}"
-                            );
+                        if let Err(error) = session.sftp.lock().await.remove_file(temporary).await {
+                            eprintln!("[sftp] cancel cleanup: remote temp not removed: {error}");
                         }
                     }
                     Err(error) => {
@@ -353,7 +350,10 @@ mod tests {
     #[test]
     fn status_prefers_live_registries_over_the_terminal_ring() {
         let TestEngine { engine, .. } = &test_engine();
-        engine.record_terminal("t-live", &json!({ "taskId": "t-live", "status": "completed" }));
+        engine.record_terminal(
+            "t-live",
+            &json!({ "taskId": "t-live", "status": "completed" }),
+        );
         // A live download entry must shadow the stale terminal record.
         engine.downloads().insert(
             "t-live".to_string(),

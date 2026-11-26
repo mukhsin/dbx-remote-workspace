@@ -168,10 +168,7 @@ impl SftpClient {
 /// is the authoritative gate and fails with the familiar "No active SSH
 /// session" message, so this only ever softens the error text, never the
 /// behavior.
-pub(crate) fn name_encoding(
-    sessions: &SessionManager,
-    connection_id: &str,
-) -> NameEncoding {
+pub(crate) fn name_encoding(sessions: &SessionManager, connection_id: &str) -> NameEncoding {
     sessions
         .profile(connection_id)
         .map(|profile| profile.name_encoding)
@@ -346,7 +343,9 @@ mod tests {
         assert!(is_channel_level_sftp_error(
             "SFTP download failed: I/O: connection reset by peer"
         ));
-        assert!(is_channel_level_sftp_error("SFTP operation failed: Timeout"));
+        assert!(is_channel_level_sftp_error(
+            "SFTP operation failed: Timeout"
+        ));
         assert!(is_channel_level_sftp_error(
             "SFTP operation failed: Unexpected packet"
         ));

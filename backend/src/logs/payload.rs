@@ -39,8 +39,7 @@ fn extract_json(message: &str) -> Option<(String, Value)> {
         if byte != b'{' && byte != b'[' {
             continue;
         }
-        let mut stream =
-            serde_json::Deserializer::from_str(&message[index..]).into_iter::<Value>();
+        let mut stream = serde_json::Deserializer::from_str(&message[index..]).into_iter::<Value>();
         if let Some(Ok(value)) = stream.next() {
             return Some((message[..index].trim_end().to_string(), value));
         }

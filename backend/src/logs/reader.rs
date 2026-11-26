@@ -134,7 +134,10 @@ fn frame_chunk(data: &[u8], at_eof: bool) -> ChunkFrame {
 /// Splits on `\n`, strips a trailing `\r` from each line, and returns each
 /// line with its start byte index plus the bytes consumed by the lines kept.
 /// The final unterminated line is dropped unless `at_eof`.
-pub(crate) fn split_lines_with_offsets(bytes: &[u8], at_eof: bool) -> (Vec<(usize, String)>, usize) {
+pub(crate) fn split_lines_with_offsets(
+    bytes: &[u8],
+    at_eof: bool,
+) -> (Vec<(usize, String)>, usize) {
     let mut lines = Vec::new();
     let mut start = 0;
     for (index, byte) in bytes.iter().enumerate() {

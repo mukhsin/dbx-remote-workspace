@@ -21,7 +21,10 @@ pub(crate) fn is_log_name(name: &str) -> bool {
         Some((stem, tail)) if !tail.is_empty() && tail.bytes().all(|c| c.is_ascii_digit()) => stem,
         _ => lower.as_str(),
     };
-    base.rsplit('.').next().map(|e| ALLOWED_EXTS.contains(&e)).unwrap_or(false)
+    base.rsplit('.')
+        .next()
+        .map(|e| ALLOWED_EXTS.contains(&e))
+        .unwrap_or(false)
 }
 
 #[cfg(test)]

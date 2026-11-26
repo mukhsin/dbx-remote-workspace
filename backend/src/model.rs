@@ -132,9 +132,7 @@ impl ConnectionProfile {
             .filter(|value| *value > 0)
             .unwrap_or(port);
         let username = string_field(connection, "username")?;
-        let external_config = connection
-            .get("external_config")
-            .and_then(Value::as_object);
+        let external_config = connection.get("external_config").and_then(Value::as_object);
         let connection_secrets = connection
             .get("connection_secrets")
             .and_then(Value::as_object);
@@ -182,19 +180,20 @@ impl ConnectionProfile {
         // present-but-unknown spelling fails the connection instead of
         // silently degrading to auto (an auto fallback for a latin1 server
         // is exactly the U+FFFD corruption this field exists to prevent).
-        let name_encoding = match external_config
-            .and_then(|config| config.get("sftp_name_encoding"))
-        {
-            None => NameEncoding::Auto,
-            Some(value) => {
-                let spelling = value.as_str().ok_or_else(|| {
-                    "sftp_name_encoding must be a string".to_string()
-                })?;
-                NameEncoding::parse(spelling).ok_or_else(|| {
-                    format!("Unsupported sftp_name_encoding '{spelling}': use \"auto\" or \"latin1\"")
-                })?
-            }
-        };
+        let name_encoding =
+            match external_config.and_then(|config| config.get("sftp_name_encoding")) {
+                None => NameEncoding::Auto,
+                Some(value) => {
+                    let spelling = value
+                        .as_str()
+                        .ok_or_else(|| "sftp_name_encoding must be a string".to_string())?;
+                    NameEncoding::parse(spelling).ok_or_else(|| {
+                        format!(
+                        "Unsupported sftp_name_encoding '{spelling}': use \"auto\" or \"latin1\""
+                    )
+                    })?
+                }
+            };
         match authentication {
             AuthMethod::Password if password.is_empty() => {
                 return Err(
@@ -231,7 +230,9 @@ impl ConnectionProfile {
             private_key_passphrase,
             default_remote_path,
             strict_host_key_checking,
-            connect_timeout_secs: connect_timeout.unwrap_or(DEFAULT_CONNECT_TIMEOUT_SECS).max(1),
+            connect_timeout_secs: connect_timeout
+                .unwrap_or(DEFAULT_CONNECT_TIMEOUT_SECS)
+                .max(1),
             connect_timeout_explicit: connect_timeout.is_some(),
             keepalive_interval_secs,
             jump_hosts,
@@ -356,9 +357,7 @@ fn parse_jump_hosts(
         return Ok(Vec::new());
     };
     if list.len() > MAX_JUMP_HOSTS {
-        return Err(format!(
-            "At most {MAX_JUMP_HOSTS} jump hosts are supported"
-        ));
+        return Err(format!("At most {MAX_JUMP_HOSTS} jump hosts are supported"));
     }
     let mut hosts: Vec<JumpHost> = Vec::with_capacity(list.len());
     for (position, value) in list.iter().enumerate() {
@@ -524,7 +523,9 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(profile.authentication, AuthMethod::PrivateKey);
-        assert!(profile.private_key.starts_with("-----BEGIN OPENSSH PRIVATE KEY-----"));
+        assert!(profile
+            .private_key
+            .starts_with("-----BEGIN OPENSSH PRIVATE KEY-----"));
         assert_eq!(profile.private_key_passphrase, " secret ");
     }
 
@@ -539,9 +540,15 @@ mod tests {
         assert_eq!(profile.default_remote_path, "/");
         assert_eq!(profile.connect_timeout_secs, DEFAULT_CONNECT_TIMEOUT_SECS);
         assert!(!profile.connect_timeout_explicit);
-        assert_eq!(profile.keepalive_interval_secs, DEFAULT_KEEPALIVE_INTERVAL_SECS);
+        assert_eq!(
+            profile.keepalive_interval_secs,
+            DEFAULT_KEEPALIVE_INTERVAL_SECS
+        );
         // The name-encoding policy defaults to auto when the field is absent.
-        assert_eq!(profile.name_encoding, crate::sftp::sftp_name::NameEncoding::Auto);
+        assert_eq!(
+            profile.name_encoding,
+            crate::sftp::sftp_name::NameEncoding::Auto
+        );
     }
 
     #[test]
@@ -740,7 +747,10 @@ mod tests {
         ))
         .unwrap();
         let summary = profile.summary().to_string();
-        assert!(!summary.contains("SECRET-PW"), "password must not leak: {summary}");
+        assert!(
+            !summary.contains("SECRET-PW"),
+            "password must not leak: {summary}"
+        );
         assert!(
             !summary.contains("SECRET-KEY"),
             "key content must not leak: {summary}"

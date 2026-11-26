@@ -45,12 +45,7 @@ fn next_test_budget(connect_timeout_secs: u64, dialog_used: bool) -> Option<u64>
 
 /// Actionable `connection/test` timeout: names the effective budget (flagged
 /// as the host default when the field was absent) plus the user-side fix.
-fn test_timeout_message(
-    host: &str,
-    port: u16,
-    budget_secs: u64,
-    host_default: bool,
-) -> String {
+fn test_timeout_message(host: &str, port: u16, budget_secs: u64, host_default: bool) -> String {
     let source = if host_default { " (host default)" } else { "" };
     format!(
         "SSH connection to {host}:{port} timed out after {budget_secs} seconds{source}. \
@@ -68,8 +63,10 @@ pub(crate) async fn test_connection(
     profile: &ConnectionProfile,
 ) -> Result<(), String> {
     manager.prompts.clear_dialog_used();
-    let mut budget_secs =
-        test_dial_budget_secs(profile.connect_timeout_secs, profile.connect_timeout_explicit);
+    let mut budget_secs = test_dial_budget_secs(
+        profile.connect_timeout_secs,
+        profile.connect_timeout_explicit,
+    );
     let probe = connect_authenticated(profile, &manager.known_hosts_path, &manager.prompts);
     tokio::pin!(probe);
     let mut extended = false;

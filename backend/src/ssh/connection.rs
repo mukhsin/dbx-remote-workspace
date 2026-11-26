@@ -478,9 +478,9 @@ impl client::Handler for SshClient {
                 }
                 // TOFU: the confirmed key is persisted so later connections
                 // reject a changed key outright (FR-1.5).
-                if let Err(error) =
-                    self.verifier
-                        .learn(&self.host, self.port, server_public_key)
+                if let Err(error) = self
+                    .verifier
+                    .learn(&self.host, self.port, server_public_key)
                 {
                     eprintln!(
                         "[ssh] failed to persist host key for {}:{}: {error}",
@@ -808,7 +808,10 @@ mod tests {
         let prompts = gateway.prompts();
         assert_eq!(prompts[0]["title"], "SSH verification: ops@example.test:22");
         assert_eq!(prompts[0]["echo"], false, "the MFA input must be masked");
-        assert!(prompts[0]["prompt"].as_str().unwrap().contains("[OTP Code]: "));
+        assert!(prompts[0]["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("[OTP Code]: "));
     }
 
     #[test]
@@ -830,8 +833,7 @@ mod tests {
             "Host did not answer 'host/requestUserInput' in time"
         )));
         assert!(!PromptBroker::host_prompt_unavailable(&PluginError::new(
-            -32000,
-            "other"
+            -32000, "other"
         )));
     }
 

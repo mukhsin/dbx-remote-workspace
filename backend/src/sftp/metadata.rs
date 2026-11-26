@@ -250,8 +250,14 @@ mod tests {
 
     #[test]
     fn content_types_cover_the_reference_extension_table() {
-        assert_eq!(content_type_for_path("/var/app.log"), Some("text/plain".into()));
-        assert_eq!(content_type_for_path("/x/notes.MD"), Some("text/plain".into()));
+        assert_eq!(
+            content_type_for_path("/var/app.log"),
+            Some("text/plain".into())
+        );
+        assert_eq!(
+            content_type_for_path("/x/notes.MD"),
+            Some("text/plain".into())
+        );
         assert_eq!(content_type_for_path("/x/a.csv"), Some("text/csv".into()));
         assert_eq!(content_type_for_path("/x/a.png"), Some("image/png".into()));
         assert_eq!(content_type_for_path("/x/a.bin"), None);

@@ -98,9 +98,7 @@ impl FilterSet {
 impl Matcher {
     fn matches(&self, entry: &Entry) -> bool {
         match self {
-            Matcher::Keyword(terms) => terms
-                .iter()
-                .all(|term| entry.matches_term(term.as_str())),
+            Matcher::Keyword(terms) => terms.iter().all(|term| entry.matches_term(term.as_str())),
             Matcher::Regex(pattern, regex) => {
                 if entry.text.len() > OVERSIZED_BLOCK {
                     entry.matches_term(pattern.as_str())
@@ -215,11 +213,8 @@ mod tests {
     fn keyword_requires_every_term_case_sensitively() {
         let target = entry("ERROR aiban boom timeout", Some(Level::Error), None);
 
-        let all = FilterSet::compile(
-            Join::And,
-            vec![Condition::Keyword("aiban boom".into())],
-        )
-        .unwrap();
+        let all =
+            FilterSet::compile(Join::And, vec![Condition::Keyword("aiban boom".into())]).unwrap();
         assert!(all.matches(&target));
 
         let padded = FilterSet::compile(
@@ -229,11 +224,8 @@ mod tests {
         .unwrap();
         assert!(padded.matches(&target));
 
-        let missing = FilterSet::compile(
-            Join::And,
-            vec![Condition::Keyword("aiban other".into())],
-        )
-        .unwrap();
+        let missing =
+            FilterSet::compile(Join::And, vec![Condition::Keyword("aiban other".into())]).unwrap();
         assert!(!missing.matches(&target));
 
         let wrong_case =
@@ -244,8 +236,8 @@ mod tests {
     #[test]
     fn regex_matches_and_falls_back_for_oversized_blocks() {
         let target = entry("2026-11-25 ERROR big boom", None, None);
-        let set = FilterSet::compile(Join::And, vec![Condition::Regex("ERR.*boom".into())])
-            .unwrap();
+        let set =
+            FilterSet::compile(Join::And, vec![Condition::Regex("ERR.*boom".into())]).unwrap();
         assert!(set.matches(&target));
 
         let lower_case = entry("error big boom", None, None);
@@ -277,14 +269,15 @@ mod tests {
             FilterSet::compile(Join::And, vec![Condition::Keyword("Aiban".into())]).unwrap();
         assert!(value.matches(&target));
 
-        let key =
-            FilterSet::compile(Join::And, vec![Condition::Keyword("custInfo.name".into())])
-                .unwrap();
+        let key = FilterSet::compile(Join::And, vec![Condition::Keyword("custInfo.name".into())])
+            .unwrap();
         assert!(key.matches(&target));
 
-        let pair =
-            FilterSet::compile(Join::And, vec![Condition::Keyword("custInfo.name=Aiban".into())])
-                .unwrap();
+        let pair = FilterSet::compile(
+            Join::And,
+            vec![Condition::Keyword("custInfo.name=Aiban".into())],
+        )
+        .unwrap();
         assert!(pair.matches(&target));
 
         let regex =
@@ -298,8 +291,7 @@ mod tests {
 
     #[test]
     fn level_matches_structurally() {
-        let set =
-            FilterSet::compile(Join::And, vec![Condition::Level(Level::Error)]).unwrap();
+        let set = FilterSet::compile(Join::And, vec![Condition::Level(Level::Error)]).unwrap();
         assert!(set.matches(&entry("x", Some(Level::Error), None)));
         assert!(!set.matches(&entry("x", Some(Level::Warn), None)));
         assert!(!set.matches(&entry("ERROR only in text", None, None)));
@@ -317,7 +309,11 @@ mod tests {
         let and = FilterSet::compile(Join::And, conditions()).unwrap();
         let or = FilterSet::compile(Join::Or, conditions()).unwrap();
 
-        let hit = entry("ORA-123 timeout", Some(Level::Error), Some("2026-11-25T14:30:00Z"));
+        let hit = entry(
+            "ORA-123 timeout",
+            Some(Level::Error),
+            Some("2026-11-25T14:30:00Z"),
+        );
         assert!(and.matches(&hit));
         assert!(or.matches(&hit));
 
@@ -341,8 +337,12 @@ mod tests {
     #[test]
     fn empty_filter_set_matches_everything() {
         let target = entry("x", None, None);
-        assert!(FilterSet::compile(Join::And, vec![]).unwrap().matches(&target));
-        assert!(FilterSet::compile(Join::Or, vec![]).unwrap().matches(&target));
+        assert!(FilterSet::compile(Join::And, vec![])
+            .unwrap()
+            .matches(&target));
+        assert!(FilterSet::compile(Join::Or, vec![])
+            .unwrap()
+            .matches(&target));
     }
 
     #[test]

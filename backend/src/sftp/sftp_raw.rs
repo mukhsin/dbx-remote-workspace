@@ -31,8 +31,8 @@
 
 use std::time::Duration;
 
-use russh::ChannelStream;
 use russh::client::Msg;
+use russh::ChannelStream;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 /// One full client over an authenticated channel (the alias the reference

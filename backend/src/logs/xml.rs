@@ -332,9 +332,7 @@ fn decode_entity(entity: &str) -> Option<char> {
         "apos" => Some('\''),
         _ => {
             let code = entity.strip_prefix('#')?;
-            let value = if let Some(hex) = code
-                .strip_prefix('x')
-                .or_else(|| code.strip_prefix('X'))
+            let value = if let Some(hex) = code.strip_prefix('x').or_else(|| code.strip_prefix('X'))
             {
                 u32::from_str_radix(hex, 16).ok()?
             } else {
@@ -378,20 +376,14 @@ mod tests {
             other => panic!("expected element, got {other:?}"),
         };
         assert_eq!(result.name, "Result");
-        assert_eq!(
-            result.children,
-            vec![XmlNode::Text("OK".to_string())]
-        );
+        assert_eq!(result.children, vec![XmlNode::Text("OK".to_string())]);
     }
 
     #[test]
     fn decodes_named_and_numeric_entities() {
         let root = parse_xml("<a b=\"&quot;x&quot;\">&lt;&amp;&gt;&#65;&#x42;</a>").unwrap();
         assert_eq!(root.attrs, vec![("b".to_string(), "\"x\"".to_string())]);
-        assert_eq!(
-            root.children,
-            vec![XmlNode::Text("<&>AB".to_string())]
-        );
+        assert_eq!(root.children, vec![XmlNode::Text("<&>AB".to_string())]);
     }
 
     #[test]

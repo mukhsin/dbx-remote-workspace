@@ -121,12 +121,7 @@ impl SftpClient {
         if name_encoding(sessions, connection_id) == NameEncoding::Latin1 {
             match self.raw_session(sessions, connection_id).await {
                 Ok(mut raw) => {
-                    return raw_delete_path(
-                        &mut raw.client,
-                        &unescape_wire(&path),
-                        recursive,
-                    )
-                    .await
+                    return raw_delete_path(&mut raw.client, &unescape_wire(&path), recursive).await
                 }
                 Err(error) => {
                     eprintln!("[sftp] raw byte delete unavailable, falling back: {error}");
@@ -329,7 +324,11 @@ async fn delete_directory_tree(
         }
     }
     for directory in directories.into_iter().rev() {
-        sftp.lock().await.remove_dir(directory).await.map_err(sftp_error)?;
+        sftp.lock()
+            .await
+            .remove_dir(directory)
+            .await
+            .map_err(sftp_error)?;
     }
     Ok(())
 }
@@ -386,7 +385,10 @@ async fn raw_delete_tree(client: &mut RawSftpClient, root: &[u8]) -> Result<(), 
 /// boundary the normalizer already rejects any `..`, so it is defense in
 /// depth only. Shared with the U3 transfer engine (its push stage and its
 /// cancel cleanup name the same staging files).
-pub(super) fn remote_transfer_paths(target: &str, task_id: &str) -> Result<(String, String), String> {
+pub(super) fn remote_transfer_paths(
+    target: &str,
+    task_id: &str,
+) -> Result<(String, String), String> {
     let (raw_parent, _) = target
         .rsplit_once('/')
         .ok_or("Remote upload path has no parent")?;
@@ -431,9 +433,7 @@ pub(super) fn remote_transfer_paths(target: &str, task_id: &str) -> Result<(Stri
 /// script keeps its `+x` across saves) and nothing else. Ownership (uid/gid)
 /// is deliberately not preserved — SETSTAT on uid/gid needs elevated
 /// privileges, so the replacement keeps the writing user's own ownership.
-fn preserved_target_permissions(
-    target: &FileAttributes,
-) -> Option<FileAttributes> {
+fn preserved_target_permissions(target: &FileAttributes) -> Option<FileAttributes> {
     let permissions = target.permissions?;
     Some(FileAttributes {
         permissions: Some(permissions & 0o7777),

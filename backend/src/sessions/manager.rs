@@ -204,10 +204,7 @@ impl SessionEntry {
     /// lease via `take_transport`; the SFTP client's per-operation guard
     /// needs the same read to retain the transport while it works.
     fn lease(&self) -> Option<Arc<SharedTransportLease>> {
-        self.inner
-            .read()
-            .ok()
-            .and_then(|inner| inner.lease.clone())
+        self.inner.read().ok().and_then(|inner| inner.lease.clone())
     }
 
     /// Final state transition of a deregistered entry: takes the transport
@@ -256,9 +253,7 @@ impl SessionManager {
             .map_err(|_| "Connection registry is poisoned".to_string())?
             .get(connection_id)
             .cloned()
-            .ok_or_else(|| {
-                format!("Connection {connection_id} is not active; reopen it from DBX")
-            })
+            .ok_or_else(|| format!("Connection {connection_id} is not active; reopen it from DBX"))
     }
 
     /// Registers (or refreshes) the profile of a connected connection. A
@@ -285,7 +280,9 @@ impl SessionManager {
             let mut sessions = self.sessions.write().await;
             match sessions.get(connection_id).map(|entry| entry.state()) {
                 Some(SessionState::Connecting | SessionState::Connected) => {
-                    let entry = sessions.get(connection_id).expect("state came from an entry");
+                    let entry = sessions
+                        .get(connection_id)
+                        .expect("state came from an entry");
                     return Ok(session_row(connection_id, Some(&profile), Some(entry)));
                 }
                 _ => {
@@ -298,8 +295,7 @@ impl SessionManager {
         }
         // The dial runs outside the registry lock: a host-key dialog can
         // park it for minutes.
-        let outcome =
-            connect_authenticated(&profile, &self.known_hosts_path, &self.prompts).await;
+        let outcome = connect_authenticated(&profile, &self.known_hosts_path, &self.prompts).await;
         let mut sessions = self.sessions.write().await;
         match outcome {
             Ok((handle, jumps)) => {
@@ -421,7 +417,9 @@ fn session_row(
         None => json!({}),
     };
     row["connectionId"] = json!(connection_id);
-    let state = entry.map(SessionEntry::state).unwrap_or(SessionState::Closed);
+    let state = entry
+        .map(SessionEntry::state)
+        .unwrap_or(SessionState::Closed);
     row["state"] = json!(state.name());
     if let Some(error) = state.error() {
         row["error"] = json!(error);
@@ -449,10 +447,9 @@ mod tests {
     /// Test-only ed25519 key from a fixed seed: deterministic per seed, never
     /// a real private key, used only by the local mock server.
     fn test_key(seed: u8) -> russh::keys::PrivateKey {
-        russh::keys::PrivateKey::from(Ed25519Keypair::from_seed(&[
-            seed;
-            Ed25519PrivateKey::BYTE_SIZE
-        ]))
+        russh::keys::PrivateKey::from(Ed25519Keypair::from_seed(
+            &[seed; Ed25519PrivateKey::BYTE_SIZE],
+        ))
     }
 
     /// Controls the environment so `check()`'s system-store leg never
@@ -665,9 +662,7 @@ mod tests {
             // Every accepted connection counts: the idempotency tests assert
             // no second dial.
             self.connections.fetch_add(1, Ordering::AcqRel);
-            MockSession {
-                shape: self.shape,
-            }
+            MockSession { shape: self.shape }
         }
     }
 
@@ -692,10 +687,7 @@ mod tests {
             auth_rejection_time_initial: Some(Duration::from_millis(10)),
             ..Default::default()
         });
-        let mut server = MockServer {
-            shape,
-            connections,
-        };
+        let mut server = MockServer { shape, connections };
         let task = tokio::spawn(async move {
             let _ = server.run_on_socket(config, &listener).await;
         });
@@ -708,11 +700,7 @@ mod tests {
         (dir, manager)
     }
 
-    fn profile_for(
-        port: u16,
-        password: &str,
-        strict_host_key_checking: bool,
-    ) -> ConnectionProfile {
+    fn profile_for(port: u16, password: &str, strict_host_key_checking: bool) -> ConnectionProfile {
         ConnectionProfile::from_lifecycle_params(&json!({
             "connection": {
                 "id": "conn-1",
@@ -735,7 +723,9 @@ mod tests {
     async fn refused_dial_maps_to_failed_state() {
         // A dropped listener leaves a refused port: a real dial failure with
         // no SSH server in the picture.
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
         let port = listener.local_addr().unwrap().port();
         drop(listener);
 
@@ -761,7 +751,9 @@ mod tests {
         let connections = Arc::new(AtomicUsize::new(0));
         let (port, server) = spawn_mock(AuthShape::Password, 1, Arc::clone(&connections)).await;
         let (_dir, manager) = temp_manager();
-        manager.store_profile(profile_for(port, "wrong", false)).unwrap();
+        manager
+            .store_profile(profile_for(port, "wrong", false))
+            .unwrap();
 
         let error = manager.connect("conn-1").await.expect_err("auth must fail");
         // The mock keeps advertising keyboard-interactive next to password, so
@@ -788,7 +780,10 @@ mod tests {
             .store_profile(profile_for(port, LOGIN_PASSWORD, false))
             .unwrap();
 
-        let row = manager.connect("conn-1").await.expect("connect must succeed");
+        let row = manager
+            .connect("conn-1")
+            .await
+            .expect("connect must succeed");
         assert_eq!(row["state"], "connected");
         assert_eq!(row["connectionId"], "conn-1");
         assert_eq!(row["host"], "127.0.0.1");
@@ -799,7 +794,10 @@ mod tests {
         assert_eq!(connections.load(Ordering::Acquire), 1);
 
         // Idempotent: a second connect reuses the transport, no second dial.
-        let row = manager.connect("conn-1").await.expect("second connect reuses");
+        let row = manager
+            .connect("conn-1")
+            .await
+            .expect("second connect reuses");
         assert_eq!(row["state"], "connected");
         assert_eq!(connections.load(Ordering::Acquire), 1);
 
@@ -834,14 +832,19 @@ mod tests {
         let (port, server) = spawn_mock(AuthShape::Password, 1, Arc::clone(&connections)).await;
         let (_dir, manager) = temp_manager();
         // First attempt: wrong password -> failed state.
-        manager.store_profile(profile_for(port, "wrong", false)).unwrap();
+        manager
+            .store_profile(profile_for(port, "wrong", false))
+            .unwrap();
         assert!(manager.connect("conn-1").await.is_err());
         assert_eq!(connections.load(Ordering::Acquire), 1);
         // The host re-pushes the corrected credentials, the UI retries.
         manager
             .store_profile(profile_for(port, LOGIN_PASSWORD, false))
             .unwrap();
-        let row = manager.connect("conn-1").await.expect("retry must dial again");
+        let row = manager
+            .connect("conn-1")
+            .await
+            .expect("retry must dial again");
         assert_eq!(row["state"], "connected");
         assert_eq!(connections.load(Ordering::Acquire), 2);
         server.abort();
@@ -854,14 +857,18 @@ mod tests {
         let (port, server) = spawn_mock(AuthShape::Password, 1, Arc::clone(&connections)).await;
         let (dir, manager) = temp_manager();
         let gateway = Arc::new(TrustingGateway::new());
-        let manager = manager
-            .with_prompts(PromptBroker::with_gateway(Arc::clone(&gateway) as Arc<dyn HostPromptGateway>));
+        let manager = manager.with_prompts(PromptBroker::with_gateway(
+            Arc::clone(&gateway) as Arc<dyn HostPromptGateway>
+        ));
         manager
             .store_profile(profile_for(port, LOGIN_PASSWORD, true))
             .unwrap();
 
         // Strict mode: the unknown key must be confirmed through the dialog.
-        manager.connect("conn-1").await.expect("trust answer connects");
+        manager
+            .connect("conn-1")
+            .await
+            .expect("trust answer connects");
         assert_eq!(gateway.seen(), 1, "exactly one host-key dialog");
 
         manager.disconnect("conn-1").await.unwrap();
@@ -871,7 +878,10 @@ mod tests {
             .await
             .expect("learned key connects without a prompt");
         assert_eq!(gateway.seen(), 1);
-        assert!(dir.path().join("known_hosts").exists(), "accepted key was learned");
+        assert!(
+            dir.path().join("known_hosts").exists(),
+            "accepted key was learned"
+        );
         server.abort();
     }
 
@@ -888,13 +898,17 @@ mod tests {
         verifier.learn("127.0.0.1", port, &recorded_key).unwrap();
 
         let gateway = Arc::new(TrustingGateway::new());
-        let manager = manager
-            .with_prompts(PromptBroker::with_gateway(Arc::clone(&gateway) as Arc<dyn HostPromptGateway>));
+        let manager = manager.with_prompts(PromptBroker::with_gateway(
+            Arc::clone(&gateway) as Arc<dyn HostPromptGateway>
+        ));
         manager
             .store_profile(profile_for(port, LOGIN_PASSWORD, true))
             .unwrap();
 
-        let error = manager.connect("conn-1").await.expect_err("changed key must fail");
+        let error = manager
+            .connect("conn-1")
+            .await
+            .expect_err("changed key must fail");
         assert!(error.contains("changed"), "{error}");
         assert!(
             error.contains("man-in-the-middle"),
@@ -918,7 +932,10 @@ mod tests {
             .store_profile(profile_for(port, LOGIN_PASSWORD, true))
             .unwrap();
 
-        let error = manager.connect("conn-1").await.expect_err("declined key must fail");
+        let error = manager
+            .connect("conn-1")
+            .await
+            .expect_err("declined key must fail");
         assert!(error.contains("Unknown server key"), "{error}");
         server.abort();
     }
@@ -927,8 +944,12 @@ mod tests {
     async fn keyboard_interactive_only_server_gets_the_password_answered() {
         let _guard = HomeIsolation::default();
         let connections = Arc::new(AtomicUsize::new(0));
-        let (port, server) =
-            spawn_mock(AuthShape::KeyboardInteractiveOnly, 1, Arc::clone(&connections)).await;
+        let (port, server) = spawn_mock(
+            AuthShape::KeyboardInteractiveOnly,
+            1,
+            Arc::clone(&connections),
+        )
+        .await;
         let (_dir, manager) = temp_manager();
         manager
             .store_profile(profile_for(port, LOGIN_PASSWORD, false))
@@ -955,8 +976,9 @@ mod tests {
 
         let (_dir, manager) = temp_manager();
         let gateway = Arc::new(TrustingGateway::new());
-        let manager = manager
-            .with_prompts(PromptBroker::with_gateway(Arc::clone(&gateway) as Arc<dyn HostPromptGateway>));
+        let manager = manager.with_prompts(PromptBroker::with_gateway(
+            Arc::clone(&gateway) as Arc<dyn HostPromptGateway>
+        ));
         let profile = ConnectionProfile::from_lifecycle_params(&json!({
             "connection": {
                 "id": "conn-1",
@@ -981,7 +1003,10 @@ mod tests {
         .expect("parse jump profile");
         manager.store_profile(profile).unwrap();
 
-        let row = manager.connect("conn-1").await.expect("jump chain must connect");
+        let row = manager
+            .connect("conn-1")
+            .await
+            .expect("jump chain must connect");
         assert_eq!(row["state"], "connected");
         assert_eq!(target_connections.load(Ordering::Acquire), 1);
         assert_eq!(jump_connections.load(Ordering::Acquire), 1);
@@ -999,7 +1024,10 @@ mod tests {
         manager
             .store_profile(profile_for(port, LOGIN_PASSWORD, false))
             .unwrap();
-        manager.connect("conn-1").await.expect("connect must succeed");
+        manager
+            .connect("conn-1")
+            .await
+            .expect("connect must succeed");
 
         // Simulate an M2 SFTP session holding the transport: the registry's
         // disconnect must be a plain decrement, never a panic, and the
@@ -1041,12 +1069,18 @@ mod tests {
         manager
             .store_profile(profile_for(port, LOGIN_PASSWORD, false))
             .unwrap();
-        manager.connect("conn-1").await.expect("connect must succeed");
+        manager
+            .connect("conn-1")
+            .await
+            .expect("connect must succeed");
 
         manager.drop_connection("conn-1").await.unwrap();
         let status = manager.status(Some("conn-1")).await;
         assert_eq!(status["sessions"][0]["state"], "closed");
-        let error = manager.connect("conn-1").await.expect_err("profile is gone");
+        let error = manager
+            .connect("conn-1")
+            .await
+            .expect_err("profile is gone");
         assert!(error.contains("not active"), "{error}");
         server.abort();
     }

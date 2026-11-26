@@ -16,8 +16,8 @@
 use std::process::Output;
 
 use super::container_env::{
-    cleanup, env_with_key, env_with_key_and_name_encoding, mkdirs, unique_work_root,
-    CONNECTION_ID, CONTAINER_NAME,
+    cleanup, env_with_key, env_with_key_and_name_encoding, mkdirs, unique_work_root, CONNECTION_ID,
+    CONTAINER_NAME,
 };
 
 #[tokio::test]
@@ -47,11 +47,21 @@ async fn list_sorts_directories_before_files() {
         .await
         .expect("mkdir alpha");
     env.client
-        .write(&env.sessions, CONNECTION_ID, &format!("{root}/README.md"), b"r")
+        .write(
+            &env.sessions,
+            CONNECTION_ID,
+            &format!("{root}/README.md"),
+            b"r",
+        )
         .await
         .expect("write README");
     env.client
-        .write(&env.sessions, CONNECTION_ID, &format!("{root}/data.bin"), b"d")
+        .write(
+            &env.sessions,
+            CONNECTION_ID,
+            &format!("{root}/data.bin"),
+            b"d",
+        )
         .await
         .expect("write data");
 
@@ -95,7 +105,9 @@ async fn stat_reports_files_directories_and_missing_paths() {
     assert_eq!(stat["kind"], "file");
     assert_eq!(stat["size"], payload.len() as u64);
     assert_eq!(stat["path"], file);
-    assert!(stat["mode"].as_str().is_some_and(|mode| mode.ends_with("44") || mode.ends_with("00")));
+    assert!(stat["mode"]
+        .as_str()
+        .is_some_and(|mode| mode.ends_with("44") || mode.ends_with("00")));
 
     let dir = env
         .client
@@ -106,7 +118,11 @@ async fn stat_reports_files_directories_and_missing_paths() {
 
     let missing = env
         .client
-        .stat(&env.sessions, CONNECTION_ID, &format!("{root}/no-such-file"))
+        .stat(
+            &env.sessions,
+            CONNECTION_ID,
+            &format!("{root}/no-such-file"),
+        )
         .await;
     assert!(missing.is_err(), "stat of a missing path must fail");
     cleanup(&env, &root).await;
@@ -166,7 +182,10 @@ async fn rename_moves_a_file_and_fails_on_missing_sources() {
         .await
         .expect("rename");
     assert!(
-        env.client.stat(&env.sessions, CONNECTION_ID, &source).await.is_err(),
+        env.client
+            .stat(&env.sessions, CONNECTION_ID, &source)
+            .await
+            .is_err(),
         "source must be gone"
     );
     let stat = env
@@ -206,7 +225,11 @@ async fn delete_removes_files_empty_dirs_and_trees_but_never_root() {
         .delete(&env.sessions, CONNECTION_ID, &file, false)
         .await
         .expect("delete file");
-    assert!(env.client.stat(&env.sessions, CONNECTION_ID, &file).await.is_err());
+    assert!(env
+        .client
+        .stat(&env.sessions, CONNECTION_ID, &file)
+        .await
+        .is_err());
 
     // An empty directory without the recursive flag.
     let empty = format!("{root}/empty-dir");
@@ -232,7 +255,12 @@ async fn delete_removes_files_empty_dirs_and_trees_but_never_root() {
         .await
         .expect("mkdir nested");
     env.client
-        .write(&env.sessions, CONNECTION_ID, &format!("{nested}/leaf.bin"), b"leaf")
+        .write(
+            &env.sessions,
+            CONNECTION_ID,
+            &format!("{nested}/leaf.bin"),
+            b"leaf",
+        )
         .await
         .expect("write leaf");
     assert!(
@@ -247,7 +275,10 @@ async fn delete_removes_files_empty_dirs_and_trees_but_never_root() {
         .await
         .expect("recursive tree delete");
     assert!(
-        env.client.stat(&env.sessions, CONNECTION_ID, &tree).await.is_err(),
+        env.client
+            .stat(&env.sessions, CONNECTION_ID, &tree)
+            .await
+            .is_err(),
         "tree must be gone"
     );
 
@@ -409,9 +440,14 @@ async fn write_round_trips_atomically_overwrites_and_enforces_the_cap() {
         .await
         .expect("list root");
     assert!(
-        leftovers.iter().all(|entry| !entry.name.contains(".dbx-upload-")),
+        leftovers
+            .iter()
+            .all(|entry| !entry.name.contains(".dbx-upload-")),
         "staging files must be cleaned up: {:?}",
-        leftovers.iter().map(|entry| &entry.name).collect::<Vec<_>>()
+        leftovers
+            .iter()
+            .map(|entry| &entry.name)
+            .collect::<Vec<_>>()
     );
     cleanup(&env, &root).await;
 }
@@ -464,12 +500,18 @@ async fn latin1_lane_lists_operates_and_cleans_a_raw_byte_name() {
         .await
         .expect("list raw bytes");
     let wire = serde_json::to_string(&entries).expect("serialize listing");
-    assert!(!wire.contains('\u{FFFD}'), "no U+FFFD may reach the JSON: {wire}");
+    assert!(
+        !wire.contains('\u{FFFD}'),
+        "no U+FFFD may reach the JSON: {wire}"
+    );
     let listed = entries
         .iter()
         .find(|entry| entry.name == "na%E4ve.txt")
         .expect("escaped name in listing");
-    assert!(listed.lossy, "the escape-rendered name must carry lossy: {listed:?}");
+    assert!(
+        listed.lossy,
+        "the escape-rendered name must carry lossy: {listed:?}"
+    );
     assert_eq!(listed.kind, "file");
 
     // stat through the escaped form.

@@ -63,36 +63,35 @@ pub(crate) fn parse_time(text: &str) -> Option<TimeKey> {
     }
 
     let mut pos = 10;
-    let (hour, minute, second) =
-        if bytes.get(pos) == Some(&b' ') || bytes.get(pos) == Some(&b'T') {
+    let (hour, minute, second) = if bytes.get(pos) == Some(&b' ') || bytes.get(pos) == Some(&b'T') {
+        pos += 1;
+        let hour = parse_digits(bytes, pos, 2)?;
+        if bytes.get(pos + 2) != Some(&b':') {
+            return None;
+        }
+        let minute = parse_digits(bytes, pos + 3, 2)?;
+        if bytes.get(pos + 5) != Some(&b':') {
+            return None;
+        }
+        let second = parse_digits(bytes, pos + 6, 2)?;
+        if hour > 23 || minute > 59 || second > 59 {
+            return None;
+        }
+        pos += 8;
+        if bytes.get(pos) == Some(&b'.') {
             pos += 1;
-            let hour = parse_digits(bytes, pos, 2)?;
-            if bytes.get(pos + 2) != Some(&b':') {
-                return None;
-            }
-            let minute = parse_digits(bytes, pos + 3, 2)?;
-            if bytes.get(pos + 5) != Some(&b':') {
-                return None;
-            }
-            let second = parse_digits(bytes, pos + 6, 2)?;
-            if hour > 23 || minute > 59 || second > 59 {
-                return None;
-            }
-            pos += 8;
-            if bytes.get(pos) == Some(&b'.') {
+            let fraction_start = pos;
+            while bytes.get(pos).is_some_and(|b| b.is_ascii_digit()) {
                 pos += 1;
-                let fraction_start = pos;
-                while bytes.get(pos).is_some_and(|b| b.is_ascii_digit()) {
-                    pos += 1;
-                }
-                if pos == fraction_start {
-                    return None;
-                }
             }
-            (hour, minute, second)
-        } else {
-            (0, 0, 0)
-        };
+            if pos == fraction_start {
+                return None;
+            }
+        }
+        (hour, minute, second)
+    } else {
+        (0, 0, 0)
+    };
 
     let offset = if pos == bytes.len() {
         None
@@ -211,10 +210,7 @@ mod tests {
     fn parses_date_only_and_datetime_as_naive() {
         let date = parse_time("2026-11-25").unwrap();
         assert_eq!(date.space, TimeSpace::Naive);
-        assert_eq!(
-            date.secs,
-            parse_time("2026-11-25 00:00:00").unwrap().secs
-        );
+        assert_eq!(date.secs, parse_time("2026-11-25 00:00:00").unwrap().secs);
         assert_eq!(
             parse_time("2026-11-25 14:30:05").unwrap().secs,
             parse_time("2026-11-25T14:30:05").unwrap().secs

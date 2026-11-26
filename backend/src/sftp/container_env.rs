@@ -92,9 +92,7 @@ pub(crate) async fn env_with_key() -> Result<TestEnv, String> {
 
 /// Same container env with the U6 name-encoding policy pinned, so tests can
 /// drive the latin-1 raw byte lanes against real non-UTF-8 names.
-pub(crate) async fn env_with_key_and_name_encoding(
-    encoding: &str,
-) -> Result<TestEnv, String> {
+pub(crate) async fn env_with_key_and_name_encoding(encoding: &str) -> Result<TestEnv, String> {
     connected_env(key_profile_json(Some(encoding))?).await
 }
 
@@ -130,7 +128,10 @@ pub(crate) async fn mkdirs(env: &TestEnv, path: &str) -> Result<(), String> {
         current = format!("{current}/{segment}");
         // Pre-existing levels fail mkdir; the final stat below catches a
         // level that neither existed nor could be created.
-        let _ = env.client.mkdir(&env.sessions, CONNECTION_ID, &current).await;
+        let _ = env
+            .client
+            .mkdir(&env.sessions, CONNECTION_ID, &current)
+            .await;
     }
     let stat = env.client.stat(&env.sessions, CONNECTION_ID, path).await?;
     if stat["kind"] != "directory" {

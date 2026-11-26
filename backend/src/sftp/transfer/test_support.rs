@@ -41,7 +41,10 @@ impl RecordingEvents {
         self.snapshot()
             .into_iter()
             .filter_map(|frame| match frame {
-                RecordedEvent::Event { method: sent, params } if sent == method => Some(params),
+                RecordedEvent::Event {
+                    method: sent,
+                    params,
+                } if sent == method => Some(params),
                 _ => None,
             })
             .collect()

@@ -183,10 +183,7 @@ fn select_probe_lines(probe: &[u8], starts_at_zero: bool, last_n: usize) -> Prob
     let total = lines.len();
     let start = total.saturating_sub(last_n);
     let selected = lines.split_off(start);
-    let offsets = selected
-        .iter()
-        .map(|(offset, _)| *offset as u64)
-        .collect();
+    let offsets = selected.iter().map(|(offset, _)| *offset as u64).collect();
     ProbeSelection {
         lines: selected.into_iter().map(|(_, line)| line).collect(),
         offsets,
@@ -366,7 +363,10 @@ pub(crate) async fn run_tail(
     }
 }
 
-pub(crate) async fn stat_identity(lease: &SessionLease, path: &str) -> Result<FileIdentity, String> {
+pub(crate) async fn stat_identity(
+    lease: &SessionLease,
+    path: &str,
+) -> Result<FileIdentity, String> {
     let attributes = lease
         .sftp
         .lock()

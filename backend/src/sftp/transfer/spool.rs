@@ -163,8 +163,8 @@ mod tests {
         let path = dir.path().join("upload-task-2.json");
         std::fs::write(&path, "{not json").expect("write junk");
         assert_eq!(read_upload_meta(&path), None);
-        let error = open_resume_spool(dir.path(), "task-2", "/x", 4)
-            .expect_err("missing meta must reject");
+        let error =
+            open_resume_spool(dir.path(), "task-2", "/x", 4).expect_err("missing meta must reject");
         assert!(error.contains("No resumable upload"), "{error}");
     }
 
@@ -236,8 +236,14 @@ mod tests {
 
         sweep_stale_transfer_temps(dir.path());
 
-        assert!(upload_spool_path(dir.path(), "live").exists(), "live spool kept");
-        assert!(upload_meta_path(dir.path(), "live").exists(), "live meta kept");
+        assert!(
+            upload_spool_path(dir.path(), "live").exists(),
+            "live spool kept"
+        );
+        assert!(
+            upload_meta_path(dir.path(), "live").exists(),
+            "live meta kept"
+        );
         assert!(
             !upload_meta_path(dir.path(), "orphan").exists(),
             "orphan meta swept"
