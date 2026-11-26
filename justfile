@@ -2,8 +2,13 @@
 # Jalankan `just` untuk daftar resep, `just <nama>` untuk eksekusi.
 #
 # Semua body resep sengaja satu perintah sederhana (tanpa &&, env-prefix,
-# atau glob) supaya identik di sh/cmd/powershell — just di Windows bisa
-# memakai shell mana pun. Path memakai forward slash (aman untuk semua tool).
+# atau glob). Path memakai forward slash (aman untuk semua tool).
+#
+# just defaultnya memakai sh (Git Bash) di Windows — environment PATH-nya
+# berbeda dari PowerShell sehingga shim CLI seperti dbx-plugin bisa tidak
+# ketemu ("command not found"). Kunci ke PowerShell supaya resep dijalankan
+# dengan environment persis seperti terminal pengguna.
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 # Dibutuhkan `dbx-plugin package`: tanpa ini CLI 0.1.3 menyuntikkan SDK
 # bawaannya (tanpa API user-input) dan build Rust gagal — lihat
