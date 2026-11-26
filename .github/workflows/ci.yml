@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-backend:
+    name: Backend (registry, fmt, clippy, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      # 3-source method registry: backend dispatch <-> mock <-> frontend
+      # invoke (scripts/check-registry.mjs). Node is preinstalled; the
+      # script is dependency-free.
+      - name: Method registry check
+        run: node scripts/check-registry.mjs
+        working-directory: .
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  frontend:
+    name: Frontend (typecheck, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v7
+      # ui/pnpm-lock.yaml + "packageManager": "pnpm@10.0.0" decide the
+      # toolchain; the action picks the version from that field.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  ssh-smoke:
+    name: SSH smoke (driver s1..s4 vs pinned openssh-server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      # e2e/driver.mjs spawns `podman` directly, so every container
+      # operation in this job goes through podman too.
+      - name: Install podman
+        run: sudo apt-get update && sudo apt-get install -y podman
+      - name: Build sidecar
+        run: cargo build --manifest-path backend/Cargo.toml
+      # Throwaway smoke: the random password never touches workflow secrets
+      # or command lines; both sides read the same files (the driver's
+      # --password-file/--key-file contract).
+      - name: Generate credentials
+        run: |
+          CREDS_DIR=$(mktemp -d)
+          openssl rand -base64 24 | tr -d '\n' > "$CREDS_DIR/password"
+          ssh-keygen -t ed25519 -N '' -f "$CREDS_DIR/id_ed25519" -q
+          echo "CREDS_DIR=$CREDS_DIR" >> "$GITHUB_ENV"
+      - name: Start openssh-server (digest-pinned)
+        run: |
+          podman run -d --name openssh-e2e -p 127.0.0.1:2222:2222 \
+            -v "$CREDS_DIR":/run/creds:ro \
+            -e USER_NAME=e2e -e PASSWORD_ACCESS=true \
+            -e USER_PASSWORD_FILE=/run/creds/password \
+            -e PUBLIC_KEY_FILE=/run/creds/id_ed25519.pub \
+            docker.io/linuxserver/openssh-server@sha256:c8431b8982e7eb3935ebf9c46607d19c6417e39c12ce884cc66945df2e9334e8
+          for i in $(seq 1 60); do
+            timeout 2 bash -c 'exec 3<>/dev/tcp/127.0.0.1/2222 && head -c 16 <&3 | grep -q SSH-2.0' 2>/dev/null && exit 0
+            sleep 2
+          done
+          echo "sshd showed no banner on 127.0.0.1:2222" >&2
+          exit 1
+      - name: Smoke s1, s2, s3a (fresh data dir per scenario)
+        run: |
+          SIDECAR="$PWD/backend/target/debug/dbx-plugin-dbx-remote-workspace"
+          node e2e/driver.mjs s1  --data-dir "$RUNNER_TEMP/s1"  --username e2e --password-file "$CREDS_DIR/password" --sidecar "$SIDECAR"
+          node e2e/driver.mjs s2  --data-dir "$RUNNER_TEMP/s2"  --username e2e --key-file "$CREDS_DIR/id_ed25519" --sidecar "$SIDECAR"
+          node e2e/driver.mjs s3a --data-dir "$RUNNER_TEMP/s3a" --username e2e --password-file "$CREDS_DIR/password" --sidecar "$SIDECAR"
+      - name: Regenerate server host key (s3b precondition)
+        run: |
+          # The image init regenerates keys only when the whole
+          # /config/ssh_host_keys dir is missing, and ssh-keygen -A only
+          # fills gaps under /etc/ssh — both trees must go, or the restart
+          # resurrects the learned key and s3b passes for the wrong reason.
+          podman exec openssh-e2e sh -c 'rm -rf /config/ssh_host_keys /etc/ssh/ssh_host_*'
+          podman restart openssh-e2e
+          for i in $(seq 1 60); do
+            timeout 2 bash -c 'exec 3<>/dev/tcp/127.0.0.1/2222 && head -c 16 <&3 | grep -q SSH-2.0' 2>/dev/null && exit 0
+            sleep 2
+          done
+          echo "sshd showed no banner after host-key regeneration" >&2
+          exit 1
+      - name: Smoke s3b (changed key refused) and s4 (wrong password)
+        run: |
+          SIDECAR="$PWD/backend/target/debug/dbx-plugin-dbx-remote-workspace"
+          # s3b reuses s3a's data dir: the assertion is rejecting the
+          # regenerated key against the one TOFU learned.
+          node e2e/driver.mjs s3b --data-dir "$RUNNER_TEMP/s3a" --username e2e --password-file "$CREDS_DIR/password" --sidecar "$SIDECAR"
+          node e2e/driver.mjs s4  --data-dir "$RUNNER_TEMP/s4"  --username e2e --password-file "$CREDS_DIR/password" --sidecar "$SIDECAR"

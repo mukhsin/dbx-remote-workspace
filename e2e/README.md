@@ -134,3 +134,15 @@ Flag baru: `--passphrase-file`. Work dir `/tmp/e2e-m5/s28` dibersihkan; file
 tee stderr hidup di temp OS dan dihapus setelah grep.
 Bukti: `e2e/evidence/m5-security.log` + ringkasan `cargo test` di
 `e2e/evidence/m5-security-rust.log`.
+
+CI (`.github/workflows/ci.yml`, M5 U5) menjalankan job `ssh-smoke` dengan resep
+yang sama secara lokal: image `linuxserver/openssh-server` di-pin digest
+(`sha256:c8431b8982e7eb3935ebf9c46607d19c6417e39c12ce884cc66945df2e9334e8`),
+semua operasi container lewat `podman` (driver langsung spawn `podman`),
+kredensial acak dibuat per-run ke file (tanpa workflow secrets), lalu driver
+`s1..s4` — sebelum `s3b`, kedua pohon key host dibersihkan
+(`/config/ssh_host_keys` + `/etc/ssh/ssh_host_*`) sebelum restart agar init
+image me-regenerate key dan key lama tidak bangkit (mode gagal U3/s28);
+`s3b` sengaja memakai ulang data dir `s3a`. Bukti preparasi lokal (s1..s4
+PASS terhadap container live, plus lane backend): `e2e/evidence/m5-ci-prep.log`;
+registry check 3 sumber: `e2e/evidence/m5-registry.log`.

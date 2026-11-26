@@ -1,0 +1,90 @@
+M5 U5 CI prep — local-equivalent runs for .github/workflows/ci.yml
+Date: 2026-11-27 (local, Windows 11 + podman 6.1.4)
+
+HONEST EVIDENCE LIMIT: this repo has NO git remote, so ci.yml cannot be
+proven on GitHub Actions from here. Workflow authored; CI run deferred to
+first push. The local-equivalent commands are green (listed below).
+
+--- ssh-smoke lane (container recipe = workflow steps, run locally) ---
+
+image: docker.io/linuxserver/openssh-server
+  pinned by digest sha256:c8431b8982e7eb3935ebf9c46607d19c6417e39c12ce884cc66945df2e9334e8
+  (podman pull verified the digest resolves live on 2026-11-27)
+
+container (podman run -d --name openssh-e2e -p 127.0.0.1:2222:2222
+  -v <creds>:/run/creds:ro -e USER_NAME=e2e -e PASSWORD_ACCESS=true
+  -e USER_PASSWORD_FILE=/run/creds/password
+  -e PUBLIC_KEY_FILE=/run/creds/id_ed25519.pub <pinned digest>):
+  "sshd is listening on port 2222"
+  "User/password ssh access is enabled."
+  "Public key from file added"
+creds: random 24-byte password via openssl rand -> file; ed25519 keypair
+  via ssh-keygen -N '' -> files. Files only, like the driver flags.
+
+banner wait (the workflow's exact loop): banner-wait-ok (iteration 1)
+
+sidecar: cargo build (dev profile, finished in 31.85s)
+
+driver runs (node e2e/driver.mjs, --username e2e, fresh --data-dir per
+scenario; s3b REUSES s3a's dir by design):
+RESULT s1 PASS  — test sukses; status connected
+  (fingerprint offered SHA256:fF/mURsKD3vUXAYJpgE+ndjYfXw9cWkX+rKfiPAC5sM)
+RESULT s2 PASS  — test sukses; status connected (private key)
+RESULT s3a PASS — prompt fingerprint muncul sekali, lalu connected;
+  koneksi kedua tanpa prompt (TOFU)
+host-key regeneration for s3b (s28(a) procedure):
+  podman exec openssh-e2e sh -c 'rm -rf /config/ssh_host_keys /etc/ssh/ssh_host_*'
+  podman restart openssh-e2e; banner SSH-2.0-OpenSSH_10.3; keys regenerated (6)
+  new ed25519 fingerprint SHA256:Xsiiv6MIo8ni7dJ/Ieb5ayIHE5UX0RgFoZm0UMaaM9E
+  (differs from the learned one — clearing BOTH trees is what prevents the
+  resurrected-key failure mode from U3/s28)
+RESULT s3b PASS — ditolak tanpa prompt: "Host key for 127.0.0.1:2222 changed
+  ... man-in-the-middle attack", ssh/status state=failed, no prompt
+RESULT s4 PASS  — failed dengan pesan auth: "SSH keyboard-interactive
+  authentication was rejected"; ping alive after the failed auth
+
+--- validate-backend lane (local-equivalent) ---
+
+Windows host (tree state before the U6 packaging edit to backend/Cargo.toml
+landed; that edit is another worker's in-flight change):
+  cargo fmt --check                          exit 0
+  cargo clippy --all-targets -- -D warnings  exit 0
+  cargo test                                 276 passed, 0 failed, 15 ignored
+Linux container probe (docker.io/library/rust:1 + clippy/rustfmt components,
+last committed backend/Cargo.toml + current Cargo.lock — the state a fresh
+resolve sees once the U6 dep transition lands coherently):
+  cargo clippy --all-targets -- -D warnings  exit 0 (1m08s)
+  cargo fmt --check                          exit 0
+  cargo test                                 277 passed, 0 failed, 15 ignored
+  (no extra apt packages needed; aws-lc-sys builds with the image's gcc/cmake)
+15 ignored = #[ignore] integration tests gated on the live SSH container;
+CI's cargo test skips them by design, the ssh-smoke job covers that path.
+NOTE recorded 2026-11-27: backend/Cargo.toml is mid-edit by the U6 packaging
+worker (SDK dep line removed, lock not yet regenerated) and the working tree
+transiently fails cargo check on both platforms. Last committed state is
+green (probe above). Not this unit's surface.
+
+--- frontend lane ---
+pnpm install --frozen-lockfile / pnpm run typecheck / pnpm test / pnpm build
+NOT run locally for this unit: the ui tree is held by a concurrent worker and
+the brief states the frontend commands are already proven green in this
+session's gates. Toolchain facts checked instead: ui/pnpm-lock.yaml exists and
+package.json pins "packageManager": "pnpm@10.0.0" — the brief's bun premise
+was wrong, so the frontend job uses pnpm/action-setup@v6 + setup-node cache.
+
+--- deviations from the brief, with reasons ---
+1. frontend job uses pnpm, not oven-sh/setup-bun@v2: the lockfile is
+   ui/pnpm-lock.yaml and package.json says pnpm@10.0.0 (checked first, as the
+   brief instructed).
+2. `npx svelte-check --tsconfig tsconfig.json` runs as `pnpm run typecheck`
+   (the package.json script is exactly that command, lockfile-pinned).
+3. smoke job installs podman via apt: e2e/driver.mjs spawns `podman`
+   directly, so the container must be podman-run on the runner too.
+4. registry check wired into validate-backend (one step, repo root): the
+   check's purpose is CI enforcement; the reference repo runs its registry
+   check the same way.
+5. s3b reuses s3a's data dir despite "fresh per scenario": the driver throws
+   "--data-dir is required (fresh per scenario, reused for s3b)" and s3b's
+   assertion only makes sense against the key s3a's TOFU learned.
+6. no --locked on the smoke cargo build: the lockfile is mid-transition
+   (see above); --locked would fail CI for reasons outside this unit.

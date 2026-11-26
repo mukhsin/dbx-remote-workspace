@@ -1,0 +1,33 @@
+scripts/check-registry.mjs — 3-source method registry check (PLAN_M5 U5, decision 4)
+backend dispatch (backend/src/main.rs match arms) <-> mock implementations
+(ui/src/mocks mockDbxHost.ts, mockSftp.ts, mockLocalFs.ts, mockLogs.ts) <->
+frontend invoke literals (ui/src/**/*.ts, skip *.test.ts). docs stay
+report-only: none yet, so the docs source is not collected.
+
+$ node scripts/check-registry.mjs
+[info] backend methods with no frontend invoke literal (2):
+  - connection/disconnect
+  - logs/read
+registry check PASS: backend 35 methods, mock 38 implemented, frontend-invoke 33 verified, allowlist 5, backend-only 2 (informational)
+exit code: 0
+
+backend-only (informational, not failed): connection/disconnect has no
+frontend literal (the host tears the webview/session down instead), logs/read
+is driver-only (UI reads via logs/open + logs/search + logs/tail/*).
+
+allowlist (5 entries, one comment per entry in the script):
+  logs/read            backend dispatch arm, no mock lane, no UI caller
+  logs/tail/event      backend-emitted control event, mock emits the same
+  sftp/upload/error    backend-emitted event, mock emits the same
+  sftp/transfer/progress backend-emitted event, mock emits the same
+  sftp/upload/ack      backend-emitted event, mock emits the same
+
+negative probes (mutation-tested, both fire):
+  allowlist entry removed -> "backend methods with no mock implementation (1):
+  - logs/read", exit 1
+  fake allowlist entry "sftp/nope/missing" -> "allowlist entries that name
+  nothing real (1)", exit 1
+
+charset notes caught during iteration: segment pattern needs `-`
+(sftp/upload/start) and A-Z (local/saveFile); missing either silently drops
+the name from all three sets.
