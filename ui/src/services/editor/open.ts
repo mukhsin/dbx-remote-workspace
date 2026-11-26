@@ -31,7 +31,14 @@ export function sftpEditorTransport(connectionId: string): EditorTransport {
 export type OpenRejectionReason = "not-file" | "too-large" | "binary-extension" | "binary-content" | "read-mismatch";
 
 export type OpenResult =
-  | { ok: true; bytes: Uint8Array; text: string; encoding: DetectedEncoding }
+  | {
+      ok: true;
+      bytes: Uint8Array;
+      text: string;
+      encoding: DetectedEncoding;
+      /** The stat this open captured BEFORE reading: the conflict baseline. */
+      stat: { size: number; modifiedAt: number | null };
+    }
   | { ok: false; reason: OpenRejectionReason; message: string };
 
 export interface OpenOptions {
@@ -92,7 +99,42 @@ export async function openRemoteFile(transport: EditorTransport, path: string, o
 
   const bytes = concat(chunks, total);
   const { text, encoding } = decodeEditorBytes(bytes);
-  return { ok: true, bytes, text, encoding };
+  return { ok: true, bytes, text, encoding, stat: { size: stat.size, modifiedAt: stat.modifiedAt ?? null } };
+}
+
+/**
+ * Reads up to `maxBytes` in INLINE_MAX_BYTES pages. `truncated` means bytes
+ * existed beyond the fetched window, so the caller cannot prove sameness from
+ * it (the conflict refinement treats that as changed).
+ */
+export async function readRemotePaged(transport: EditorTransport, path: string, offset: number, maxBytes: number): Promise<{ bytes: Uint8Array; truncated: boolean }> {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let at = offset;
+  let truncated = false;
+  while (total < maxBytes) {
+    const wanted = Math.min(INLINE_MAX_BYTES, maxBytes - total);
+    const page = await transport.read(path, at, wanted);
+    const bytes = base64ToBytes(page.dataBase64);
+    if (bytes.byteLength === 0) {
+      truncated = page.truncated;
+      break;
+    }
+    chunks.push(bytes);
+    total += bytes.byteLength;
+    at += bytes.byteLength;
+    if (total >= maxBytes) {
+      truncated = page.truncated;
+      break;
+    }
+    // The backend clamps a window to the real content: a short page with no
+    // truncated flag already proves EOF, so no empty-page probe is needed.
+    if (bytes.byteLength < wanted) {
+      truncated = page.truncated;
+      break;
+    }
+  }
+  return { bytes: concat(chunks, total), truncated };
 }
 
 function reject(reason: OpenRejectionReason, message: string): OpenResult {
