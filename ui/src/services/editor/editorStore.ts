@@ -79,15 +79,18 @@ export class EditorStore {
   readonly #transport: SaveTransport;
   readonly #onChange: () => void;
   readonly #docs = new Map<string, EditorDoc>();
+  /** FR-3.10 configurable edit cap; undefined falls back to the default. */
+  readonly #editMaxBytes: number | undefined;
   #nextId = 0;
 
-  constructor(transport: SaveTransport, onChange: () => void = () => undefined) {
+  constructor(transport: SaveTransport, onChange: () => void = () => undefined, options: { editMaxBytes?: number } = {}) {
     this.#transport = transport;
     this.#onChange = onChange;
+    this.#editMaxBytes = options.editMaxBytes;
   }
 
   async open(connectionId: string, path: string): Promise<EditorOpenResult> {
-    const result = await openRemoteFile(this.#transport, path);
+    const result = await openRemoteFile(this.#transport, path, this.#editMaxBytes === undefined ? {} : { editMaxBytes: this.#editMaxBytes });
     if (!result.ok) return { ok: false, reason: result.reason, message: result.message };
     // Baseline is the stat openRemoteFile captured BEFORE its reads: any
     // peer change after that point differs at save time (decision 3).
@@ -136,7 +139,7 @@ export class EditorStore {
     try {
       let encoded: { lane: SaveLane; bytes: Uint8Array };
       try {
-        encoded = encodeForSave(doc.draft, doc.encodingChoice, doc.encoding);
+        encoded = encodeForSave(doc.draft, doc.encodingChoice, doc.encoding, this.#editMaxBytes);
       } catch (error) {
         doc.error = error instanceof Error ? error.message : String(error);
         return { ok: false, error: doc.error };
@@ -203,7 +206,7 @@ export class EditorStore {
   async reload(id: string): Promise<EditorOpenResult> {
     const doc = this.#docs.get(id);
     if (!doc) return { ok: false, reason: "missing", message: "This document is no longer open." };
-    const result = await openRemoteFile(this.#transport, doc.path);
+    const result = await openRemoteFile(this.#transport, doc.path, this.#editMaxBytes === undefined ? {} : { editMaxBytes: this.#editMaxBytes });
     if (!result.ok) return { ok: false, reason: result.reason, message: result.message };
     doc.baselineText = result.text;
     doc.draft = result.text;
