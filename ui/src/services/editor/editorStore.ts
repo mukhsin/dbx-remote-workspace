@@ -11,6 +11,7 @@ import { sftpWrite } from "../sftp";
 import type { BaselineSnapshot } from "./conflict";
 import { CONFLICT_HASH_MAX_BYTES, classifyBaseline, classifyWithContent, needsContentCheck } from "./conflict";
 import type { DetectedEncoding, EncodingChoice } from "./constants";
+import { decodeEditorBytes } from "./encoding";
 import { openRemoteFile, readRemotePaged, sftpEditorTransport } from "./open";
 import type { OpenRejectionReason } from "./open";
 import { encodeForSave } from "./save";
@@ -201,6 +202,23 @@ export class EditorStore {
     // Cancel keeps the draft and the stale status so the user edits or
     // reloads from an informed position; setText recomputes from here.
     this.#onChange();
+  }
+
+  /**
+   * Current remote text for the conflict dialog's compare view, fetched at
+   * compare time (the verdict itself only stats). Decodes with the doc's
+   * detected encoding; read failures surface as values like open does.
+   */
+  async fetchRemote(id: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+    const doc = this.#docs.get(id);
+    if (!doc) return { ok: false, message: "This document is no longer open." };
+    try {
+      const remote = await readRemotePaged(this.#transport, doc.path, 0, doc.bytes.byteLength);
+      if (remote.truncated) return { ok: false, message: `The remote file grew past ${doc.bytes.byteLength} bytes while comparing.` };
+      return { ok: true, text: decodeEditorBytes(remote.bytes).text };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
   }
 
   async reload(id: string): Promise<EditorOpenResult> {
