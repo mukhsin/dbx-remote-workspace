@@ -138,7 +138,7 @@ clean:
 # Buka .dbxp di installer DBX (argumen opsional: nama file di dist/, default termuda)
 [group: 'install']
 open-dbxp *args:
-    node -e "const fs=require('fs'),p=require('path'),cp=require('child_process');const a=process.argv.slice(1);let f=a[0];if(!f){const c=fs.readdirSync('dist').filter(n=>n.endsWith('.dbxp')).map(n=>[fs.statSync(p.join('dist',n)).mtimeMs,n]).sort((x,y)=>y[0]-x[0]);if(!c.length){console.error('tidak ada .dbxp di dist/ - jalankan: just pkg');process.exit(1)}f=c[0][1]}const full=p.resolve('dist',f);console.log('membuka',full);cp.exec('explorer \"'+full+'\"')" {{args}}
+    node -e "const fs=require('fs'),p=require('path'),cp=require('child_process');const a=process.argv.slice(1);let f=a[0];if(!f){const c=fs.readdirSync('dist').filter(n=>n.endsWith('.dbxp')).map(n=>[fs.statSync(p.join('dist',n)).mtimeMs,n]).sort((x,y)=>y[0]-x[0]);if(!c.length){console.error('tidak ada .dbxp di dist/ - jalankan: just pkg');process.exit(1)}f=c[0][1]}const full=p.resolve('dist',f);console.log('membuka',full);cp.spawn('explorer.exe', [full], { detached: true, stdio: 'ignore' }).unref()" {{args}}
 
 # ---------------------------------------------------------------------------
 # E2E (e2e/driver.mjs — host palsu vs sidecar asli)
