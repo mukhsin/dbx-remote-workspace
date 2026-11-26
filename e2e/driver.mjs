@@ -3514,3 +3514,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   });
 }
 export { awkBlockCounter, awkBlockLines, parseXmlTree, deepEqualJson };
+// perf-helper.mjs (S33) composes the same protocol lanes instead of
+// duplicating them; adding these exports changes no CLI behavior.
+export { SidecarDriver, connectSftp, logsOpen, redact };
