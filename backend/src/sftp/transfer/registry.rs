@@ -86,7 +86,11 @@ pub(crate) struct DownloadState {
 /// of the M2 transfer table is a method on this type.
 pub(crate) struct TransferEngine {
     pub(crate) sessions: Arc<SessionManager>,
-    pub(crate) client: SftpClient,
+    /// Shared with the `sftp/*` RPC methods (U4 owns one instance on
+    /// `Plugin`), so upload pushes and downloads reuse the same
+    /// per-connection SFTP session cache instead of opening parallel
+    /// channels.
+    pub(crate) client: Arc<SftpClient>,
     pub(crate) transfer_dir: PathBuf,
     /// Outbound event sink handed over at construction (U4 wires the real
     /// emitter; tests record through a fake).
@@ -103,7 +107,7 @@ pub(crate) struct TransferEngine {
 impl TransferEngine {
     pub(crate) fn new(
         sessions: Arc<SessionManager>,
-        client: SftpClient,
+        client: Arc<SftpClient>,
         transfer_dir: PathBuf,
         events: Arc<dyn TransferEvents>,
     ) -> Self {

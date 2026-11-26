@@ -14,8 +14,10 @@ mod ssh;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use base64::Engine as _;
 use dbx_plugin_sdk::{
     PluginEmitter, PluginError, PluginHandler, PluginMetadata, PluginServer, PluginTransport,
     RequestContext,
@@ -26,16 +28,27 @@ use tokio::runtime::Runtime;
 use crate::model::ConnectionProfile;
 use crate::sessions::lifecycle;
 use crate::sessions::manager::SessionManager;
+use crate::sftp::{SftpClient, TransferEngine, TransferEvents};
 
 /// M1 dispatch: one arm per RPC method. The manifest declares the
 /// connection provider's capabilities test/connect/disconnect, and the
 /// workbench drives the live session through ssh/connect, ssh/disconnect,
 /// ssh/status (REQUIREMENTS.md section 6.1); every unknown method falls
 /// through to method_not_found so the manifest and the dispatch can never
-/// drift silently.
+/// drift silently. M2 adds the sftp/* file-manager surface (REQUIREMENTS.md
+/// section 9) and its chunked transfer lanes.
 struct Plugin {
     runtime: Runtime,
     sessions: Arc<SessionManager>,
+    /// SFTP session cache shared by the sftp/* methods and the transfer
+    /// engine, so a connection holds one SFTP channel, not parallel ones.
+    sftp: Arc<SftpClient>,
+    /// Spool/meta directory of the transfer engine under the data dir.
+    transfer_dir: PathBuf,
+    /// Built on first use: the SDK hands the event emitter per request, so
+    /// the engine (which owns its event sink for background tasks) is
+    /// constructed from the first request's emitter clone.
+    engine_once: OnceLock<Arc<TransferEngine>>,
 }
 
 impl Plugin {
@@ -43,11 +56,33 @@ impl Plugin {
         let data_dir = plugin_data_dir();
         let runtime =
             Runtime::new().map_err(|error| format!("Failed to create async runtime: {error}"))?;
-        let sessions = Arc::new(SessionManager::new(data_dir));
-        Ok(Self { runtime, sessions })
+        let sessions = Arc::new(SessionManager::new(data_dir.clone()));
+        Ok(Self {
+            runtime,
+            sessions,
+            sftp: Arc::new(SftpClient::new()),
+            transfer_dir: data_dir.join("transfers"),
+            engine_once: OnceLock::new(),
+        })
     }
 
-    fn dispatch(&self, method: &str, params: Value) -> Result<Value, PluginError> {
+    fn engine(&self, emitter: &PluginEmitter) -> &Arc<TransferEngine> {
+        self.engine_once.get_or_init(|| {
+            Arc::new(TransferEngine::new(
+                Arc::clone(&self.sessions),
+                Arc::clone(&self.sftp),
+                self.transfer_dir.clone(),
+                Arc::new(emitter.clone()) as Arc<dyn TransferEvents>,
+            ))
+        })
+    }
+
+    fn dispatch(
+        &self,
+        method: &str,
+        params: Value,
+        emitter: &PluginEmitter,
+    ) -> Result<Value, PluginError> {
         match method {
             "ping" => Ok(json!({
                 "plugin": env!("CARGO_PKG_NAME"),
@@ -82,6 +117,10 @@ impl Plugin {
                 self.runtime
                     .block_on(self.sessions.drop_connection(connection_id))
                     .map_err(to_plugin_error)?;
+                // The connection is gone for good: drop its cached SFTP
+                // session so a recycled id never serves a dead channel.
+                self.runtime
+                    .block_on(self.sftp.invalidate(connection_id));
                 Ok(json!({ "success": true }))
             }
             "ssh/connect" => {
@@ -92,9 +131,12 @@ impl Plugin {
             }
             "ssh/disconnect" => {
                 let connection_id = required_string(&params, "connectionId")?;
-                self.runtime
-                    .block_on(self.sessions.disconnect(&connection_id))
-                    .map_err(to_plugin_error)
+                let result = self
+                    .runtime
+                    .block_on(self.sessions.disconnect(&connection_id));
+                // Free the SFTP slot too; a later reconnect rebuilds it.
+                self.runtime.block_on(self.sftp.invalidate(&connection_id));
+                result.map_err(to_plugin_error)
             }
             "ssh/status" => {
                 let connection_id = params
@@ -105,6 +147,163 @@ impl Plugin {
                 Ok(self
                     .runtime
                     .block_on(self.sessions.status(connection_id)))
+            }
+            // M2 file-manager surface (PLAN_M2.md): every user path goes
+            // through the U1 normalizer inside the sftp module, so the arms
+            // only parse and shape.
+            "sftp/home" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let path = self
+                    .runtime
+                    .block_on(self.sftp.home(&self.sessions, &connection_id))
+                    .map_err(to_plugin_error)?;
+                Ok(json!({ "path": path }))
+            }
+            "sftp/list" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let path = required_string(&params, "path")?;
+                let entries = self
+                    .runtime
+                    .block_on(self.sftp.list(&self.sessions, &connection_id, &path))
+                    .map_err(to_plugin_error)?;
+                let entries = serde_json::to_value(entries)
+                    .map_err(|error| PluginError::new(-32603, error.to_string()))?;
+                Ok(json!({ "entries": entries }))
+            }
+            "sftp/stat" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let path = required_string(&params, "path")?;
+                self.runtime
+                    .block_on(self.sftp.stat(&self.sessions, &connection_id, &path))
+                    .map_err(to_plugin_error)
+            }
+            "sftp/mkdir" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let path = required_string(&params, "path")?;
+                self.runtime
+                    .block_on(self.sftp.mkdir(&self.sessions, &connection_id, &path))
+                    .map_err(to_plugin_error)?;
+                Ok(json!({ "success": true }))
+            }
+            "sftp/rename" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let source = required_string(&params, "sourcePath")?;
+                let target = required_string(&params, "targetPath")?;
+                self.runtime
+                    .block_on(self.sftp.rename(&self.sessions, &connection_id, &source, &target))
+                    .map_err(to_plugin_error)?;
+                Ok(json!({ "success": true }))
+            }
+            "sftp/delete" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let path = required_string(&params, "path")?;
+                let recursive = params.get("recursive").and_then(Value::as_bool).unwrap_or(false);
+                self.runtime
+                    .block_on(self.sftp.delete(&self.sessions, &connection_id, &path, recursive))
+                    .map_err(to_plugin_error)?;
+                Ok(json!({ "success": true }))
+            }
+            "sftp/read" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let path = required_string(&params, "path")?;
+                let offset = optional_u64(&params, "offset", 0);
+                let max_bytes = read_max_bytes(&params);
+                let (data, truncated) = self
+                    .runtime
+                    .block_on(
+                        self.sftp
+                            .read(&self.sessions, &connection_id, &path, offset, max_bytes),
+                    )
+                    .map_err(to_plugin_error)?;
+                Ok(json!({
+                    "dataBase64": BASE64_STANDARD.encode(data),
+                    "truncated": truncated,
+                }))
+            }
+            "sftp/write" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let path = required_string(&params, "path")?;
+                let data_base64 = required_string(&params, "dataBase64")?;
+                self.runtime
+                    .block_on(
+                        self.sftp
+                            .write_base64(&self.sessions, &connection_id, &path, &data_base64),
+                    )
+                    .map_err(to_plugin_error)?;
+                Ok(json!({ "success": true }))
+            }
+            // Chunked transfer lanes (U3 engine). The upload binary frames
+            // arrive through handle_binary on the `sftp/upload/<taskId>`
+            // channel.
+            "sftp/upload/start" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let remote_path = required_string(&params, "remotePath")?;
+                let size = params
+                    .get("size")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| PluginError::new(-32602, "Missing upload size"))?;
+                let resume_task_id = params
+                    .get("resumeTaskId")
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_string);
+                self.runtime
+                    .block_on(
+                        self.engine(emitter)
+                            .start_upload(&connection_id, &remote_path, size, resume_task_id),
+                    )
+                    .map_err(to_plugin_error)
+            }
+            "sftp/upload/finish" => {
+                let task_id = required_string(&params, "taskId")?;
+                self.runtime
+                    .block_on(self.engine(emitter).finish_upload(&task_id))
+                    .map_err(to_plugin_error)
+            }
+            "sftp/download/start" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let remote_path = required_string(&params, "remotePath")?;
+                let offset = optional_u64(&params, "offset", 0);
+                self.runtime
+                    .block_on(
+                        self.engine(emitter)
+                            .start_download(&connection_id, &remote_path, offset),
+                    )
+                    .map_err(to_plugin_error)
+            }
+            "sftp/download/next" => {
+                let task_id = required_string(&params, "taskId")?;
+                let offset = optional_u64(&params, "offset", 0);
+                self.runtime
+                    .block_on(self.engine(emitter).next_chunk(&task_id, offset))
+                    .map_err(to_plugin_error)
+            }
+            "sftp/download/finish" => {
+                let task_id = required_string(&params, "taskId")?;
+                self.runtime
+                    .block_on(self.engine(emitter).complete_download(&task_id))
+                    .map_err(to_plugin_error)
+            }
+            "sftp/transfer/cancel" => {
+                // Optional reason slug from the workbench ("user",
+                // "ack-timeout", ...) surfaces in the ledger so a cancel can
+                // be told apart from a server failure on the next bug report.
+                let task_id = required_string(&params, "taskId")?;
+                let reason = params
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(|value| value.chars().take(120).collect::<String>());
+                self.runtime
+                    .block_on(self.engine(emitter).cancel_transfer(&task_id, reason.as_deref()))
+                    .map_err(to_plugin_error)
+            }
+            "sftp/transfer/status" => {
+                let task_id = required_string(&params, "taskId")?;
+                self.engine(emitter)
+                    .transfer_status(&task_id)
+                    .map_err(to_plugin_error)
             }
             _ => Err(PluginError::method_not_found(method)),
         }
@@ -117,9 +316,35 @@ impl PluginHandler for Plugin {
         _context: RequestContext,
         method: &str,
         params: Value,
-        _emitter: &PluginEmitter,
+        emitter: &PluginEmitter,
     ) -> Result<Value, PluginError> {
-        self.dispatch(method, params)
+        self.dispatch(method, params, emitter)
+    }
+
+    fn handle_binary(
+        &self,
+        channel: &str,
+        data: Vec<u8>,
+        emitter: &PluginEmitter,
+    ) -> Result<(), PluginError> {
+        if let Some(task_id) = channel.strip_prefix("sftp/upload/") {
+            // Binary handler failures are only logged by the SDK loop, so
+            // the workbench would otherwise learn about a desynced/missing
+            // upload only through a 30s ack timeout. Mirror the failure as
+            // an event it can react to immediately.
+            if let Err(error) = self.engine(emitter).append_upload(task_id, &data) {
+                let _ = emitter.event(
+                    "sftp/upload/error",
+                    json!({ "taskId": task_id, "error": error }),
+                );
+                return Err(to_plugin_error(error));
+            }
+            return Ok(());
+        }
+        Err(PluginError::new(
+            -32601,
+            format!("Unknown binary channel: {channel}"),
+        ))
     }
 }
 
@@ -135,6 +360,22 @@ fn required_string(params: &Value, key: &str) -> Result<String, PluginError> {
         .filter(|value| !value.is_empty())
         .map(ToOwned::to_owned)
         .ok_or_else(|| PluginError::new(-32602, format!("Missing {key}")))
+}
+
+fn optional_u64(params: &Value, key: &str, default: u64) -> u64 {
+    params.get(key).and_then(Value::as_u64).unwrap_or(default)
+}
+
+/// `sftp/read`'s inline byte budget: default 256 KiB, clamped to
+/// [1, 1 MiB] (the reference's `bounded_bytes`, main.rs:2971). Bigger
+/// reads belong to the chunked download lane.
+fn read_max_bytes(params: &Value) -> usize {
+    params
+        .get("maxBytes")
+        .and_then(Value::as_u64)
+        .map(|value| value as usize)
+        .unwrap_or(256 * 1024)
+        .clamp(1, 1024 * 1024)
 }
 
 /// Pure resolver for the plugin data directory so the fallback order is unit
@@ -365,25 +606,41 @@ mod tests {
 
     #[test]
     fn dispatch_rejects_unknown_methods_and_missing_params() {
-        let plugin = Plugin {
-            runtime: Runtime::new().unwrap(),
-            sessions: Arc::new(SessionManager::new(std::env::temp_dir())),
-        };
-        let error = plugin.dispatch("ssh/terminal/open", json!({})).unwrap_err();
+        let plugin = test_plugin();
+        let (emitter, _) = test_emitter();
+        let error = plugin
+            .dispatch("ssh/terminal/open", json!({}), &emitter)
+            .unwrap_err();
         assert_eq!(error.code, -32601);
         assert!(error.message.contains("ssh/terminal/open"));
 
-        let error = plugin.dispatch("ssh/connect", json!({})).unwrap_err();
+        let error = plugin
+            .dispatch("ssh/connect", json!({}), &emitter)
+            .unwrap_err();
         assert_eq!(error.code, -32602);
         assert!(error.message.contains("connectionId"));
+
+        // M2 arms parse before any SSH work: missing params are -32602.
+        let error = plugin
+            .dispatch("sftp/list", json!({ "path": "/" }), &emitter)
+            .unwrap_err();
+        assert_eq!(error.code, -32602);
+        assert!(error.message.contains("connectionId"));
+        let error = plugin
+            .dispatch(
+                "sftp/upload/start",
+                json!({ "connectionId": "c", "remotePath": "/x" }),
+                &emitter,
+            )
+            .unwrap_err();
+        assert_eq!(error.code, -32602);
+        assert!(error.message.contains("size"));
     }
 
     #[test]
     fn dispatch_parses_and_stores_a_connection() {
-        let plugin = Plugin {
-            runtime: Runtime::new().unwrap(),
-            sessions: Arc::new(SessionManager::new(std::env::temp_dir())),
-        };
+        let plugin = test_plugin();
+        let (emitter, _) = test_emitter();
         let result = plugin
             .dispatch(
                 "connection/connect",
@@ -397,14 +654,100 @@ mod tests {
                         "connection_secrets": { "password": "secret" },
                     }
                 }),
+                &emitter,
             )
             .expect("connect must register the profile");
         assert_eq!(result["success"], true);
-        let status = plugin.dispatch("ssh/status", json!({})).expect("status lists rows");
+        let status = plugin
+            .dispatch("ssh/status", json!({}), &emitter)
+            .expect("status lists rows");
         let rows = status["sessions"].as_array().unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["connectionId"], "conn-1");
         assert_eq!(rows[0]["state"], "closed");
         assert!(!status.to_string().contains("secret"));
+    }
+
+    /// A plugin wired to throwaway directories, no live sessions.
+    fn test_plugin() -> Plugin {
+        let store = tempfile::tempdir().expect("temp store");
+        let runtime = Runtime::new().unwrap();
+        let sessions = Arc::new(SessionManager::new(store.path().to_path_buf()));
+        Plugin {
+            runtime,
+            sessions,
+            sftp: Arc::new(SftpClient::new()),
+            transfer_dir: store.path().join("transfers"),
+            engine_once: OnceLock::new(),
+        }
+    }
+
+    /// The SDK's test emitter writes every event into the returned sink;
+    /// tests assert on its bytes.
+    fn test_emitter() -> (PluginEmitter, Arc<std::sync::Mutex<Vec<u8>>>) {
+        let sink = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        let emitter = PluginEmitter::for_tests(
+            Arc::new(std::sync::Mutex::new(Box::new(SinkClone(sink.clone()))
+                as Box<dyn std::io::Write + Send>)),
+            PluginTransport::Framed,
+        );
+        (emitter, sink)
+    }
+
+    /// Writes into a shared byte sink; `Box<dyn Write>` needs one owner, so
+    /// the clone shares the Arc.
+    struct SinkClone(Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for SinkClone {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("sink").extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn sftp_read_budget_defaults_to_256_kib_and_clamps() {
+        assert_eq!(read_max_bytes(&json!({})), 256 * 1024);
+        assert_eq!(read_max_bytes(&json!({ "maxBytes": 10 })), 10);
+        assert_eq!(read_max_bytes(&json!({ "maxBytes": 0 })), 1);
+        assert_eq!(
+            read_max_bytes(&json!({ "maxBytes": 8 * 1024 * 1024 })),
+            1024 * 1024,
+            "bigger reads belong to the chunked download lane"
+        );
+    }
+
+    #[test]
+    fn unknown_binary_channels_are_method_not_found() {
+        let plugin = test_plugin();
+        let (emitter, _sink) = test_emitter();
+        let error = plugin
+            .handle_binary("sftp/download/none", vec![], &emitter)
+            .unwrap_err();
+        assert_eq!(error.code, -32601);
+        assert!(error.message.contains("Unknown binary channel"));
+    }
+
+    #[test]
+    fn upload_frame_to_an_unknown_task_mirrors_an_error_event() {
+        let plugin = test_plugin();
+        let (emitter, sink) = test_emitter();
+        let error = plugin
+            .handle_binary(
+                "sftp/upload/no-such-task",
+                0u64.to_be_bytes().to_vec(),
+                &emitter,
+            )
+            .unwrap_err();
+        assert!(error.message.contains("Upload task was not found"));
+        let bytes = sink.lock().expect("sink").clone();
+        let text = String::from_utf8(bytes).expect("framed json");
+        assert!(
+            text.contains("sftp/upload/error") && text.contains("no-such-task"),
+            "the workbench learns of the failure immediately: {text}"
+        );
     }
 }

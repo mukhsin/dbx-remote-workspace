@@ -53,7 +53,7 @@ async fn live_transfer(env: &TestEnv) -> LiveTransfer {
     let transfer_dir = tempfile::tempdir().expect("temp transfer dir");
     let engine = Arc::new(TransferEngine::new(
         Arc::clone(&env.sessions),
-        SftpClient::new(),
+        Arc::new(SftpClient::new()),
         transfer_dir.path().to_path_buf(),
         Arc::new(events.clone()) as Arc<dyn TransferEvents>,
     ));

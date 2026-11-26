@@ -29,6 +29,9 @@ mod spool;
 mod throttle;
 mod upload;
 
+pub(crate) use events::TransferEvents;
+pub(crate) use registry::TransferEngine;
+
 #[cfg(test)]
 mod integration;
 #[cfg(test)]

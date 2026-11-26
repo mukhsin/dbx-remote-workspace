@@ -14,12 +14,15 @@
 // reference uses for sftp_ext.rs).
 #![allow(dead_code)]
 
-#[cfg(test)]
-mod container_env;
 mod browser;
 mod client;
+#[cfg(test)]
+mod container_env;
 #[cfg(test)]
 mod integration;
 mod metadata;
 mod operations;
 mod transfer;
+
+pub(crate) use client::SftpClient;
+pub(crate) use transfer::{TransferEngine, TransferEvents};

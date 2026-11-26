@@ -113,7 +113,7 @@ pub(crate) fn test_engine() -> TestEngine {
     let events = RecordingEvents::new();
     let engine = Arc::new(TransferEngine::new(
         Arc::new(SessionManager::new(store.path().to_path_buf())),
-        SftpClient::new(),
+        Arc::new(SftpClient::new()),
         transfer_dir.path().to_path_buf(),
         Arc::new(events.clone()) as Arc<dyn TransferEvents>,
     ));
