@@ -6,6 +6,7 @@
 // original: the plugin-id suffix and the write-probe name are ours, and the
 // MCP/local-shell/telnet/serial/vnc/rdp boot branches are cut.
 
+mod local;
 mod logs;
 mod model;
 mod security;
@@ -26,6 +27,7 @@ use dbx_plugin_sdk::{
 use serde_json::{json, Value};
 use tokio::runtime::Runtime;
 
+use crate::local::LocalGateway;
 use crate::logs::entry::Level;
 use crate::logs::filter::{Condition, FilterSet, Join};
 use crate::logs::parser::{CustomParser, Parser};
@@ -70,6 +72,10 @@ struct Plugin {
     /// Bounded parsed-file cache shared by logs/open and logs/search so one
     /// file parses once across both methods (NFR-2.7).
     logs_cache: Arc<Mutex<ParseCache>>,
+    /// M5 local lane: the workbench's local pane and the saveFile sink.
+    /// Local ops never touch SSH sessions, so this gateway holds no
+    /// connection state; its env lookup is injectable for tests.
+    local: LocalGateway,
 }
 
 impl Plugin {
@@ -86,6 +92,7 @@ impl Plugin {
             engine_once: OnceLock::new(),
             tails: Arc::new(TailRegistry::new()),
             logs_cache: Arc::new(Mutex::new(ParseCache::new())),
+            local: LocalGateway::new(data_dir.clone()),
         })
     }
 
@@ -112,6 +119,55 @@ impl Plugin {
                 "version": env!("CARGO_PKG_VERSION"),
                 "echo": params,
             })),
+            // M5 U1 local lane (PLAN_M5.md): the workbench's local pane on
+            // Desktop. Dispatched at the same level as "ping" — no
+            // connectionId, no session lookup.
+            "local/capabilities" => Ok(self.local.capabilities()),
+            "local/home" => self
+                .local
+                .home()
+                .map(|path| json!({ "path": path }))
+                .map_err(to_plugin_error),
+            "local/list" => {
+                let path = required_string(&params, "path")?;
+                let entries = self.local.list(&path).map_err(to_plugin_error)?;
+                let entries = serde_json::to_value(entries)
+                    .map_err(|error| PluginError::new(-32603, error.to_string()))?;
+                Ok(json!({ "entries": entries }))
+            }
+            "local/mkdir" => {
+                let path = required_string(&params, "path")?;
+                self.local.mkdir(&path).map_err(to_plugin_error)?;
+                Ok(json!({ "success": true }))
+            }
+            "local/rename" => {
+                let source = required_string(&params, "sourcePath")?;
+                let target = required_string(&params, "targetPath")?;
+                self.local
+                    .rename(&source, &target)
+                    .map_err(to_plugin_error)?;
+                Ok(json!({ "success": true }))
+            }
+            "local/delete" => {
+                let path = required_string(&params, "path")?;
+                let recursive = params
+                    .get("recursive")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                self.local
+                    .delete(&path, recursive)
+                    .map_err(to_plugin_error)?;
+                Ok(json!({ "success": true }))
+            }
+            "local/saveFile" => {
+                let name = required_string(&params, "name")?;
+                let data_base64 = required_string(&params, "dataBase64")?;
+                let path = self
+                    .local
+                    .save_file(&name, &data_base64)
+                    .map_err(to_plugin_error)?;
+                Ok(json!({ "path": path, "success": true }))
+            }
             "connection/test" => {
                 let profile =
                     ConnectionProfile::from_lifecycle_params(&params).map_err(to_plugin_error)?;
@@ -1249,6 +1305,7 @@ mod tests {
             engine_once: OnceLock::new(),
             tails: Arc::new(TailRegistry::new()),
             logs_cache: Arc::new(Mutex::new(ParseCache::new())),
+            local: LocalGateway::new(store.path().to_path_buf()),
         }
     }
 
@@ -1334,6 +1391,7 @@ mod tests {
             engine_once: OnceLock::new(),
             tails: Arc::new(TailRegistry::new()),
             logs_cache: Arc::new(Mutex::new(ParseCache::new())),
+            local: LocalGateway::new(store.path().to_path_buf()),
         }
     }
 

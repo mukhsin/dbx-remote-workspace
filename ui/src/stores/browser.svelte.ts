@@ -25,7 +25,7 @@ import { usesInlineWrite } from "../services/transfer/constants";
 import { enqueueDownload, enqueueUpload } from "./transfer.svelte";
 import { connection } from "./connection.svelte";
 import * as sftp from "../services/sftp";
-import { hostLocalFs, type DesktopLocalFileSystem } from "../services/localFs";
+import { resolveLocalFs } from "../services/localFs";
 
 export type PaneSide = "remote" | "local";
 
@@ -59,13 +59,6 @@ export const panes = $state({
   notice: "",
 });
 
-let localFs: DesktopLocalFileSystem | undefined;
-
-function localFsOf(): DesktopLocalFileSystem {
-  if (!localFs) localFs = hostLocalFs();
-  return localFs;
-}
-
 function paneOf(side: PaneSide): PaneState {
   return side === "remote" ? panes.remote : panes.local;
 }
@@ -92,7 +85,9 @@ async function loadDir(side: PaneSide, path: string): Promise<void> {
   pane.error = "";
   try {
     const entries =
-      side === "remote" ? (await sftp.sftpList(connectionId(), resolved)).entries : await localFsOf().list(resolved);
+      side === "remote"
+        ? (await sftp.sftpList(connectionId(), resolved)).entries
+        : await (await resolveLocalFs()).list(resolved);
     pane.path = resolved;
     pane.entries = entries;
     pane.selectedUri = "";
@@ -114,7 +109,7 @@ export async function initPanes(): Promise<void> {
     panes.remote.error = messageOf(error);
   }
   try {
-    const home = await localFsOf().home();
+    const home = await (await resolveLocalFs()).home();
     panes.local.home = home;
     await loadDir("local", home);
   } catch (error) {
@@ -187,12 +182,12 @@ export async function commitEditing(side: PaneSide): Promise<void> {
     if (editing.mode === "mkdir") {
       const path = joinUploadPath(parent, name);
       if (side === "remote") await sftp.sftpMkdir(connectionId(), path);
-      else await localFsOf().mkdir(path);
+      else await (await resolveLocalFs()).mkdir(path);
     } else {
       const source = editing.uri;
       const target = joinUploadPath(parent, name);
       if (side === "remote") await sftp.sftpRename(connectionId(), source, target);
-      else await localFsOf().rename(source, target);
+      else await (await resolveLocalFs()).rename(source, target);
     }
     setEditing(side, null);
     await refreshPane(side);
@@ -205,7 +200,7 @@ export async function deleteEntry(side: PaneSide, entry: SftpEntry): Promise<voi
   const pane = paneOf(side);
   try {
     if (side === "remote") await sftp.sftpDelete(connectionId(), entry.uri, entry.kind === "directory");
-    else await localFsOf().delete(entry.uri, entry.kind === "directory");
+    else await (await resolveLocalFs()).delete(entry.uri, entry.kind === "directory");
     pane.selectedUri = "";
     await refreshPane(side);
   } catch (error) {
@@ -319,7 +314,7 @@ export async function downloadEntry(entry: SftpEntry): Promise<void> {
       fileName: entry.name,
       remotePath: entry.uri,
     });
-    const saved = await localFsOf().saveFile(entry.name, bytes);
+    const saved = await (await resolveLocalFs()).saveFile(entry.name, bytes);
     panes.notice = `Downloaded ${entry.name} (${bytes.byteLength} bytes) -> ${saved}`;
     await refreshPane("local");
   } catch (error) {
@@ -373,7 +368,7 @@ async function saveFilesToLocal(files: File[]): Promise<void> {
   for (const file of files) {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      await localFsOf().saveFile(file.name, bytes);
+      await (await resolveLocalFs()).saveFile(file.name, bytes);
     } catch (error) {
       failed.push(`${file.name}: ${messageOf(error)}`);
     }

@@ -23,7 +23,7 @@ mod client;
 pub(crate) mod container_env;
 #[cfg(test)]
 mod integration;
-mod metadata;
+pub(crate) mod metadata;
 mod operations;
 pub(crate) mod sftp_name;
 mod sftp_raw;

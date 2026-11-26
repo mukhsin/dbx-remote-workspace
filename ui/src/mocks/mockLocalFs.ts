@@ -5,6 +5,10 @@
  * the real host will use desktop-native paths (M3+). Documented limit: the
  * store keeps at most MOCK_LOCAL_MAX_BYTES of file bytes (64 MiB) and rejects
  * writes past it, so runaway downloads fail loudly instead of eating the tab.
+ *
+ * M5 U1: the mock also answers `local/capabilities`. Desktop flavor (default)
+ * reports a local sink; `?mock=web` simulates a Web/Docker deployment
+ * (canSaveLocal false) so the resolver picks the browser implementation.
  */
 
 import { MockFsTree } from "./mockFsTree";
@@ -12,7 +16,14 @@ import { MockFsTree } from "./mockFsTree";
 export const MOCK_LOCAL_MAX_BYTES = 64 * 1024 * 1024;
 const HOME = "/Users/mock";
 
+/** Read the same way mockDbxHost.ts reads its flags. */
+function wantsWebMode(): boolean {
+  const search = typeof location === "undefined" ? "" : location.search;
+  return new URLSearchParams(search).get("mock") === "web";
+}
+
 export function createMockLocalFs() {
+  const webMode = wantsWebMode();
   const tree = new MockFsTree(HOME);
   // A desktop-shaped tree: the remote mock seeds a project tree, the local
   // mock seeds user folders plus one file.
@@ -24,6 +35,11 @@ export function createMockLocalFs() {
   const invoke = async (method: string, payload?: unknown): Promise<unknown> => {
     const params = (payload ?? {}) as Record<string, unknown>;
 
+    if (method === "local/capabilities") {
+      return webMode
+        ? { canSaveLocal: false, downloadsDir: "" }
+        : { canSaveLocal: true, downloadsDir: HOME };
+    }
     if (method === "local/home") return { path: HOME };
     if (method === "local/list") return { entries: tree.list(String(params.path ?? HOME)) };
     if (method === "local/mkdir") {

@@ -68,6 +68,12 @@
 //                                                  regex, missing tail file, ping alive)
 // s18..s27 need podman + openssh-e2e (baseline numbers come from awk/sha256sum
 // inside the container, never from the sidecar under test).
+// M5 local-lane scenario (docs/E2E_M5.md U1; NO SSH, NO container, the only
+// scenario that runs without credentials):
+//   node e2e/driver.mjs l1 --data-dir <fresh temp dir>   (capabilities shape,
+//     home, then a full pane round trip in a fresh OS-temp subdir: list empty,
+//     mkdir, list, saveFile x2 with uniquify, rename, recursive delete; the
+//     two saved probes land in the OS Downloads dir and are deleted again)
 //
 // Shared options: --host (default 127.0.0.1), --port (default 2222),
 // --username (default tester; the M2 container user is e2e),
@@ -88,7 +94,7 @@
 
 import { spawn, execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
-import { open, readFile, writeFile, rm, mkdir, stat } from "node:fs/promises";
+import { open, readFile, writeFile, rm, mkdir, stat, mkdtemp } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -2742,6 +2748,98 @@ const scenarios = {
     log.log(`   evidence: ping hidup setelah ${negatives.length} negatif`);
     return `negatif ok: ${negatives.join(",")}; error bersih tiap kasus, ping hidup`;
   },
+
+  // -------------------------------------------------------------------------
+  // M5 local-lane scenario (docs/E2E_M5.md U1). No SSH dial, no container,
+  // no credentials: every RPC here is dispatched at the "ping" level. The
+  // work dir is a fresh mkdtemp under the OS temp dir; the two saveFile
+  // probes land in the sidecar's real downloads dir (OS Downloads on a
+  // desktop) and are removed in the finally path.
+  // -------------------------------------------------------------------------
+
+  /** L1: local pane round trip: capabilities/home/list/mkdir/saveFile/rename/delete. */
+  async l1(driver, options, log) {
+    const caps = await driver.request("local/capabilities", {});
+    assert(typeof caps?.canSaveLocal === "boolean", "capabilities must carry a boolean canSaveLocal", log.dump(caps));
+    assert(
+      caps?.downloadsDir === null || typeof caps?.downloadsDir === "string",
+      "downloadsDir must be a string or null",
+      log.dump(caps),
+    );
+    log.log(`   evidence: capabilities ${log.dump(caps)}`);
+
+    const home = await driver.request("local/home", {});
+    const homePath = home?.path;
+    assert(typeof homePath === "string" && homePath.length > 0, "home must return a path", log.dump(home));
+    const homeStat = await stat(homePath);
+    assert(homeStat.isDirectory(), "home must exist and be a directory", homePath);
+
+    const base = await mkdtemp(path.join(os.tmpdir(), "e2e-l1-"));
+    const work = path.join(base, "work");
+    const workRenamed = path.join(base, "work-renamed");
+    const savedPaths = [];
+    try {
+      const empty = await driver.request("local/list", { path: base });
+      assert(Array.isArray(empty?.entries) && empty.entries.length === 0, "fresh temp dir must list empty", log.dump(empty));
+
+      const made = await driver.request("local/mkdir", { path: work });
+      assert(made?.success === true, "local/mkdir must succeed", log.dump(made));
+      const listed = await driver.request("local/list", { path: base });
+      const workEntry = listed?.entries?.find((entry) => entry.name === "work");
+      assert(workEntry?.kind === "directory", "the new dir must list as a directory", log.dump(listed));
+      assert(workEntry?.uri === work, "the entry uri must be the full local path", log.dump(workEntry));
+
+      // Nested subdir so the recursive delete below has a tree to remove.
+      const nested = await driver.request("local/mkdir", { path: path.join(work, "inner") });
+      assert(nested?.success === true, "local/mkdir must create the nested dir", log.dump(nested));
+
+      const payload = Buffer.from("l1 local save probe\n");
+      const dataBase64 = payload.toString("base64");
+      const first = await driver.request("local/saveFile", { name: "l1-note.txt", dataBase64 });
+      assert(first?.success === true && typeof first?.path === "string", "saveFile must return the written path", log.dump(first));
+      savedPaths.push(first.path);
+      const savedBytes = Buffer.from(await readFile(first.path));
+      assert(savedBytes.equals(payload), "saved bytes must round-trip", first.path);
+      if (caps.downloadsDir !== null) {
+        assert(
+          path.dirname(first.path) === caps.downloadsDir,
+          `the save must land in the reported downloads dir (${first.path} vs ${caps.downloadsDir})`,
+          first.path,
+        );
+      }
+
+      const second = await driver.request("local/saveFile", { name: "l1-note.txt", dataBase64 });
+      assert(second?.success === true, "second save must succeed", log.dump(second));
+      savedPaths.push(second.path);
+      assert(second.path !== first.path, "a collision must not overwrite the first save", log.dump(second));
+      assert(/l1-note \(1\)\.txt$/.test(second.path), "collision must uniquify as stem (n).ext", second.path);
+      log.log(`   evidence: saves -> ${savedPaths.join(", ")}`);
+
+      const renamed = await driver.request("local/rename", { sourcePath: work, targetPath: workRenamed });
+      assert(renamed?.success === true, "local/rename must succeed", log.dump(renamed));
+      const afterRename = await driver.request("local/list", { path: base });
+      const renamedEntry = afterRename?.entries?.find((entry) => entry.name === "work-renamed");
+      assert(renamedEntry?.kind === "directory", "the renamed dir must list", log.dump(afterRename));
+      assert(!afterRename.entries.some((entry) => entry.name === "work"), "the old name must be gone", log.dump(afterRename));
+      const innerList = await driver.request("local/list", { path: path.join(workRenamed, "inner") });
+      assert(Array.isArray(innerList?.entries), "the renamed dir keeps its children", log.dump(innerList));
+
+      const deleted = await driver.request("local/delete", { path: workRenamed, recursive: true });
+      assert(deleted?.success === true, "recursive delete must succeed", log.dump(deleted));
+      const afterDelete = await driver.request("local/list", { path: base });
+      assert(afterDelete?.entries?.length === 0, "the deleted tree must be gone", log.dump(afterDelete));
+
+      for (const saved of savedPaths) {
+        const removed = await driver.request("local/delete", { path: saved });
+        assert(removed?.success === true, `cleanup delete of ${saved} must succeed`, log.dump(removed));
+      }
+      log.log("   evidence: save probes dihapus lagi dari Downloads");
+      return `capabilities+home ok; pane round trip di ${base}; saveFile unik + rename + delete rekursif ok`;
+    } finally {
+      await rm(base, { recursive: true, force: true }).catch(() => {});
+      for (const saved of savedPaths) await rm(saved, { force: true }).catch(() => {});
+    }
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -2843,9 +2941,10 @@ async function main() {
     options.keyContent = readFileSync(options.keyFile, "utf8");
     options.auth = "key";
   }
-  if (options.passwordFile === null && options.keyFile === null) {
-    // Every scenario dials; the files are the clean way to pass secrets
-    // without echoing them into shell history.
+  if (options.passwordFile === null && options.keyFile === null && options.scenario !== "l1") {
+    // Every other scenario dials; the files are the clean way to pass secrets
+    // without echoing them into shell history. l1 is the local lane: no SSH
+    // dial, no credentials (M5 U1).
     throw new Error("one of --password-file / --key-file is required");
   }
   if (options.uploadFile) {
