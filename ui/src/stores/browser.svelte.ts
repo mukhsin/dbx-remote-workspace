@@ -139,13 +139,27 @@ export function selectEntry(side: PaneSide, uri: string): void {
   pane.selectedUri = pane.selectedUri === uri ? "" : uri;
 }
 
-/** Double-click: directories open, files download from the remote pane. */
+/** Double-click: directories open, remote plain files go to the editor
+ * opener (FR-2.2) or download when none is installed; symlinks and the
+ * local pane keep the download behavior. Context-menu download is routed
+ * separately in FileBrowser and is unaffected. */
 export function openEntry(side: PaneSide, entry: SftpEntry): void {
   if (entry.kind === "directory") {
     void navigate(side, entry.uri);
     return;
   }
-  if (side === "remote") void downloadEntry(entry);
+  if (side !== "remote") return;
+  if (entry.kind === "file" && remoteFileOpener) {
+    remoteFileOpener(entry);
+    return;
+  }
+  void downloadEntry(entry);
+}
+
+let remoteFileOpener: ((entry: SftpEntry) => void) | undefined;
+
+export function setRemoteFileOpener(fn: (entry: SftpEntry) => void): void {
+  remoteFileOpener = fn;
 }
 
 // ---- entry operations ----
