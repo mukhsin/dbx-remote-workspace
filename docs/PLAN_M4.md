@@ -76,3 +76,15 @@ U1 → U2 → U3 → U4 → U5 → U6 → **E2E (U8 bisa mulai parsial setelah U
 ## Definisi selesai M4
 
 Seluruh unit hijau + E2E `docs/E2E_M4.md` lengkap dengan baseline independen + `cargo test` hijau dari `backend/` + UI smoke (typecheck 0, build satu file, render sampel via dev server) + docs konsisten.
+
+## Status lingkungan pasca-M3 (serah terima, 2026-11-26)
+
+Kondisi saat M3 ditutup, diverifikasi ulang sebelum M4 mulai.
+
+- M3 mendarat di `main` `93c6130`, tree bersih, nol perubahan backend, 132 test UI hijau, `cargo test` 151 passed. Driver `e2e/driver.mjs` sudah bisa frame binary, spawn sidecar, dan `podman exec` sebagai ground truth; M4 tinggal menambah method `logs/*`, konsumsi channel `logs/tail/<streamId>`, dan helper baseline.
+- Container `openssh-e2e` dihapus sesuai kriteria cleanup M3. Provisioning ulang dengan env yang benar: `PASSWORD_ACCESS=true` plus `USER_PASSWORD=<pw>` (bukan `PASSWORD_ACCESS=<pw>`; kesalahan itu membuat image init menonaktifkan password auth dan M3 harus memperbaiki sshd in-place, tercatat di header `e2e/evidence/m3-scenarios.log`), `USER_NAME=e2e`, `PUBLIC_KEY=<isi id_ed25519.pub>`, port `127.0.0.1:2222:2222`.
+- Kredensial temp sudah terhapus (pola M1: `$LOCALAPPDATA/Temp/e2e-m1/creds`, password acak + keypair ed25519, generate ulang).
+- Sampel kalibrasi terverifikasi di disk 2026-11-26: `hostlogic.log` 4.371.096 byte, `sibs-profiler.log` 251.234 byte, angka persis fakta 3.
+- Dependency baru `regex = "1"` (keputusan 5) belum ada di `backend/Cargo.toml`; `cargo build` pertama M4 butuh jaringan untuk fetch.
+- Gotcha git-bash: `podman exec openssh-e2e ls /tmp/...` dari shell interaktif kena path-rewrite MSYS ke path Windows. Bungkus dalam `sh -c` atau jangan jalankan dari driver Node (driver tidak terpengaruh).
+- Worker sesi: `pi / zai/glm-5.3-flash` sesuai konvensi E2E_M3; pola M3 (satu unit satu commit hijau, delegate implementasi, lead review dan verifikasi tiap unit) terbukti dan bisa diulang.
