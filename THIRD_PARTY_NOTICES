@@ -1,0 +1,30 @@
+Third-party notices for DBX Remote Workspace
+============================================
+
+This plugin incorporates code from the following upstream projects, as
+mapped in docs/AUDIT.md ("Consolidated reuse matrix").
+
+1. dbx-plugin-sdk (vendored Rust crate, third_party/dbx-plugin-sdk)
+   Upstream: jinpy666/dbx-plugin-ssh, path shared/sdk/rust/dbx-plugin-sdk
+   License: Apache License, Version 2.0
+   The full license text ships with the crate at
+   third_party/dbx-plugin-sdk/LICENSE.
+
+2. dbx-plugin-ssh
+   Upstream: jinpy666/dbx-plugin-ssh
+   License: MIT License
+   Copyright (c) 2026 jinpy.he
+   The MIT text and this copyright line are retained in the origin header of
+   every file derived from this project.
+
+3. dbx-logviewer
+   Upstream: yxlongery/dbx-logviewer
+   License: Apache License, Version 2.0
+   The Apache-2.0 license reference and a statement of changes are retained
+   in the origin header of every module derived from this project.
+
+Neither upstream repository ships a NOTICE file, so there is no additional
+notice content to carry.
+
+The plugin's own original code is licensed under the MIT license in the root
+LICENSE file (Copyright (c) 2026 mukhsin).

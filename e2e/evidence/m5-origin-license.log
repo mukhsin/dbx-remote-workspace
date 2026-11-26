@@ -1,0 +1,14 @@
+origin/license audit
+scanned roots: backend/src, ui/src, shared, third_party/dbx-plugin-sdk/src (128 files)
+header-bearing files: dbx-plugin-ssh (MIT + Copyright (c) 2026 jinpy.he): 39 files, dbx-logviewer (Apache-2.0): 7 files, dbx-plugin-sdk (Apache-2.0): 0 files
+unmarked files (original code): 82
+
+PASS c1 third_party/dbx-plugin-sdk/LICENSE is the full Apache-2.0 text
+PASS c2 third_party/dbx-plugin-sdk/Cargo.toml declares license = "Apache-2.0"
+PASS d1 THIRD_PARTY_NOTICES covers all three upstream sources
+PASS d2 THIRD_PARTY_NOTICES records that neither upstream repo ships a NOTICE file
+PASS e1 LICENSE is the MIT template for publisher mukhsin
+PASS f1 no upstream vendor/ trees were copied
+PASS a per-file origin headers match license obligations
+
+clean: 0 findings
