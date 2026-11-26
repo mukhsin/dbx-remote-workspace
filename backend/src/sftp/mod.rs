@@ -20,7 +20,7 @@
 mod browser;
 mod client;
 #[cfg(test)]
-mod container_env;
+pub(crate) mod container_env;
 #[cfg(test)]
 mod integration;
 mod metadata;
@@ -29,5 +29,5 @@ pub(crate) mod sftp_name;
 mod sftp_raw;
 mod transfer;
 
-pub(crate) use client::SftpClient;
+pub(crate) use client::{SessionLease, SftpClient};
 pub(crate) use transfer::{TransferEngine, TransferEvents};

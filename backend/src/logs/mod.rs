@@ -1,6 +1,6 @@
-// Log explorer modules. path, the filter/time/entry model, and the parser
-// arrive before the RPC surface that consumes them, so dead-code warnings are
-// expected until those land.
+// Log explorer modules. path, the filter/time/entry model, the parser, and
+// the incremental reader/tail engine arrive before the RPC surface that
+// consumes them, so dead-code warnings are expected until those land.
 #![allow(dead_code)]
 
 pub(crate) mod entry;
@@ -8,6 +8,8 @@ pub(crate) mod filter;
 pub(crate) mod parser;
 pub(crate) mod path;
 pub(crate) mod payload;
+pub(crate) mod reader;
+pub(crate) mod tail;
 pub(crate) mod time;
 pub(crate) mod xml;
 
