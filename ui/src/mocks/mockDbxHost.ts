@@ -9,13 +9,25 @@
  * Fixtures:
  *   ?err=authfail  ssh/connect throws a sidecar-style auth failure
  *   ?slow=N        ssh/connect and connection/test wait N seconds
+ *
+ * M2: sftp/* browsing RPCs and the chunked transfer lanes run against an
+ * in-memory remote tree (mockSftp.ts), and the local pane runs against an
+ * in-memory desktop FS behind the local/* methods (mockLocalFs.ts), both
+ * exposing the full bridge surface (sendBinary/onEvent/onBinary).
  */
 import type { DbxPluginApi, SessionRow, SessionState, ConnectionProfile } from "../lib/types";
 import { SessionState as State } from "../lib/types";
+import { createMockSftp, type MockBinaryEvent, type MockHostEvent } from "./mockSftp";
+import { createMockLocalFs } from "./mockLocalFs";
 
 const params = new URLSearchParams(location.search);
 const failAuth = params.get("err") === "authfail";
 const slowMs = Math.max(0, Number(params.get("slow")) || 0) * 1000;
+
+// M2 backends: in-memory remote SFTP (with real transfer lanes) and local
+// desktop FS, both behind the same window.dbxPlugin surface as the sidecar.
+const mockSftp = createMockSftp();
+const mockLocalFs = createMockLocalFs();
 
 const context = {
   connectionId: "mock-connection",
@@ -117,9 +129,22 @@ const invoke: DbxPluginApi["invoke"] = async <T = unknown>(method: string, paylo
   throw new Error(`[mockDbxHost] unimplemented method: ${method}`);
 };
 
+/** Full invoke: M1 lifecycle arms first, then the M2 sftp/* and local/* lanes. */
+const invokeAll: DbxPluginApi["invoke"] = async <T = unknown>(method: string, payload?: unknown) => {
+  if (method.startsWith("sftp/")) return (await mockSftp.invoke(method, payload)) as T;
+  if (method.startsWith("local/")) return (await mockLocalFs.invoke(method, payload)) as T;
+  return (await invoke(method, payload)) as T;
+};
+
 export function installMockHost(): void {
   window.dbxPlugin = {
     ready: Promise.resolve(context),
-    invoke,
+    invoke: invokeAll,
+    sendBinary: (channel, data) => {
+      const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data instanceof Uint8Array ? data : new Uint8Array(data);
+      return mockSftp.sendBinary(channel, bytes);
+    },
+    onEvent: (listener) => mockSftp.onEvent(listener),
+    onBinary: (listener) => mockSftp.onBinary(listener),
   };
 }

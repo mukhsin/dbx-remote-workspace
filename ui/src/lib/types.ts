@@ -47,3 +47,32 @@ export interface SessionRow {
 export interface StatusResult {
   sessions: SessionRow[];
 }
+
+/** One `sftp/list` / `sftp/stat` entry on the wire (backend sftp/metadata.rs). */
+export type SftpEntryKind = "directory" | "file" | "symlink";
+
+export interface SftpEntry {
+  name: string;
+  /** Full absolute remote path; the handle every operation targets. */
+  uri: string;
+  kind: SftpEntryKind;
+  size?: number;
+  modifiedAt?: number;
+  permissions?: string;
+  contentType?: string;
+  /** Shown name is not the server's name (U6: %XX escapes or lossy decode); render as-is. */
+  lossy?: boolean;
+}
+
+export interface SftpHomeResult {
+  path: string;
+}
+
+export interface SftpListResult {
+  entries: SftpEntry[];
+}
+
+export interface SftpReadResult {
+  dataBase64: string;
+  truncated: boolean;
+}
