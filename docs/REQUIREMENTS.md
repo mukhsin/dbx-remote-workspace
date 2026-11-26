@@ -2,7 +2,23 @@
 
 Sumber: [percakapan ChatGPT](https://chatgpt.com/share/6b06aeb2-6afc-83ec-94cf-ba4fdc73ef93), disusun ulang sebagai dokumen requirement.
 
-Status: draft v1.6. Revisi v1.1 sampai v1.4 dari owner: urutan tab Files, Logs, Editor, UI dwibahasa, font editor default Google Sans Code, path input local ala FileZilla, auto-detect parser dengan JSON dan XML, custom parser regex, dan payload JSON/XML tampil terformat rapi. Revisi v1.5: koreksi faktual dari audit technical spike, hasil lengkap di AUDIT.md. Revisi v1.6: editor remote CodeMirror 6 menggantikan Monaco (keputusan owner 2026-11-26; alasan berbasis bukti di PLAN_M3 keputusan 1: worker Monaco berisiko di iframe opaque-origin, ukuran 3,75 MB min vs ~185 KB gzip CM6 pada build satu file yang selalu ter-parse, dan referensi terbukti memakai CM6).
+Status: draft v1.6.
+
+Riwayat revisi:
+- v1.1–v1.4 (owner):
+  - urutan tab Files, Logs, Editor
+  - UI dwibahasa
+  - font editor default Google Sans Code
+  - path input local ala FileZilla
+  - auto-detect parser dengan JSON dan XML
+  - custom parser regex
+  - payload JSON/XML tampil terformat rapi
+- v1.5 (koreksi faktual dari audit technical spike):
+  - hasil lengkap di AUDIT.md
+- v1.6 (owner, 2026-11-26): editor remote CodeMirror 6 menggantikan Monaco; alasan berbasis bukti di PLAN_M3 keputusan 1:
+  - worker Monaco berisiko di iframe opaque-origin
+  - ukuran: 3,75 MB min vs ~185 KB gzip CM6 pada build satu file yang selalu ter-parse
+  - referensi terbukti memakai CM6
 
 ## 1. Ringkasan
 
