@@ -479,7 +479,12 @@ pub(crate) async fn export_chunk<S: ByteSource>(
         let allow = if emitted_first {
             let room = EXPORT_MAX_LINES.saturating_sub(lines.len());
             let bytes_consumed = (entry.offset - start) as usize;
-            if room == 0 || bytes_consumed >= EXPORT_MAX_BYTES {
+            // room < block.len() stops BEFORE the entry: a partial emit would
+            // orphan its continuations, and the next chunk would parse them
+            // as level-less fragments a level filter drops. Only the
+            // pathological first entry (one entry spanning the whole scan
+            // window) ever splits mid-entry.
+            if room == 0 || bytes_consumed >= EXPORT_MAX_BYTES || room < block.len() {
                 resume = entry.offset;
                 break;
             }
@@ -489,11 +494,21 @@ pub(crate) async fn export_chunk<S: ByteSource>(
         };
         lines.extend(block[..allow].iter().map(|line| (*line).to_string()));
         if allow < block.len() {
-            // Split mid-entry at a line boundary. Byte lengths here assume
-            // the file decoded losslessly; a bad byte shifts the resume by
-            // that byte only, never drops or duplicates a line.
-            let emitted_bytes: usize = block[..allow].iter().map(|line| line.len() + 1).sum();
-            resume = entry.offset + emitted_bytes as u64;
+            // Count raw bytes up to the allow-th newline inside the entry's
+            // raw span. Decoded lengths lose the \r on CRLF files and the
+            // resume drifts early per emitted line, shredding the next
+            // chunk's first entry (the S26 E2E defect). A lossy-decoded bad
+            // byte can shift a fragment boundary, never drop or duplicate a
+            // line.
+            let mut seen = 0usize;
+            let mut pos = (entry.offset - start) as usize;
+            while pos < cut && seen < allow {
+                if data[pos] == b'\n' {
+                    seen += 1;
+                }
+                pos += 1;
+            }
+            resume = start + pos as u64;
             break;
         }
         emitted_first = true;
@@ -1003,6 +1018,76 @@ mod tests {
                 lines[4].clone()
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn export_union_is_exact_when_the_line_cap_splits_a_crlf_entry() {
+        // Office logs are CRLF and decode_line strips the \r, so a resume
+        // computed from decoded lengths lands one byte early per emitted
+        // line. Across a 5000-line cap inside one entry that shreds the
+        // next chunk's first entry into a level-less fragment, which a
+        // level filter then drops (the S26 E2E defect).
+        let mut raw: Vec<String> = Vec::new();
+        let mut expected: Vec<String> = Vec::new();
+        for no in 1..=2100usize {
+            let header = format!(
+                "2026-11-26 10:{:02}:{:02},000 ERROR com.app.Logger{:05} (Frame.java:123) - entry {}{}",
+                (no / 60) % 60,
+                no % 60,
+                no,
+                no,
+                ".".repeat(40)
+            );
+            raw.push(format!("{header}\r"));
+            expected.push(header);
+            for cont in 1..=(1 + no % 4) {
+                let line = format!(
+                    "\tat com.app.Frame{}.run(Frame.java:{}) {}",
+                    cont,
+                    cont * 7 + no,
+                    "x".repeat(150)
+                );
+                raw.push(format!("{line}\r"));
+                expected.push(line);
+            }
+        }
+        let bytes = file_bytes(&raw);
+        assert!(
+            bytes.len() > EXPORT_MAX_BYTES,
+            "fixture must engage the byte cap: {}",
+            bytes.len()
+        );
+        let source = MemoryFile::new(&bytes);
+        let filter = level_filter(Level::Error);
+        let mut cursor = ExportCursor::default();
+        let mut union: Vec<String> = Vec::new();
+        let mut chunks = 0;
+        loop {
+            chunks += 1;
+            assert!(chunks < 20, "export did not terminate");
+            let chunk = export_chunk(
+                &source,
+                ExportRequest {
+                    parser: &Parser::Log4j,
+                    filter: &filter,
+                    cursor,
+                },
+            )
+            .await
+            .unwrap();
+            union.extend(chunk.lines);
+            let eof = chunk.eof;
+            cursor = ExportCursor {
+                line: chunk.next_line,
+                offset: chunk.next_offset,
+            };
+            if eof {
+                break;
+            }
+        }
+        assert!(chunks >= 2, "byte cap splits the walk: {chunks}");
+        assert_eq!(cursor.line, expected.len() as u64);
+        assert_eq!(union, expected, "no fragment or lost line at boundaries");
     }
 
     #[tokio::test]
