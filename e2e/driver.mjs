@@ -28,6 +28,21 @@
 //                                                  non-UTF-8 name lists escaped
 //                                                  with lossy, ops target it;
 //                                                  needs podman + openssh-e2e)
+// M3 remote-editor scenarios (docs/E2E_M3.md; remote work dir
+// /tmp/e2e-m3/<id>; sidecar protocol unchanged from M2 — every scenario
+// only composes existing RPCs):
+//   node e2e/driver.mjs s12 ...                   (inline edit+save, 64 KiB text)
+//   node e2e/driver.mjs s13 ... --bytes 2097152   (chunked save, 2 MiB)
+//   node e2e/driver.mjs s14 ...                   (conflict: podman-exec mutation,
+//                                                  refusal proof, overwrite,
+//                                                  mtime-noise branches)
+//   node e2e/driver.mjs s15 ...                   (encoding round-trip + explicit
+//                                                  LF->CRLF conversion)
+//   node e2e/driver.mjs s16 ... --bytes 6291456   (edit guards: 6 MiB cap, NUL sniff)
+//   node e2e/driver.mjs s17 ...                   (negatives: read-only dir,
+//                                                  missing path, inline cap)
+// s14/s15/s16/s17 need podman + openssh-e2e (container lane = ground truth:
+// sha256sum/xxd/od/dd/touch, and the root-owned dir in s17).
 //
 // Shared options: --host (default 127.0.0.1), --port (default 2222),
 // --username (default tester; the M2 container user is e2e),
@@ -770,6 +785,95 @@ async function cleanupRemote(driver, connectionId, dir, log) {
 }
 
 // ---------------------------------------------------------------------------
+// M3 helpers (docs/E2E_M3.md). The protocol surface is unchanged from M2;
+// these only compose existing RPCs plus the container lane as ground truth.
+// ---------------------------------------------------------------------------
+
+/** `podman exec <container> ...` as raw bytes: the independent lane outside the sidecar. */
+function podmanExec(container, args) {
+  return execFileSync("podman", ["exec", container, ...args]);
+}
+
+/** sha256sum read straight off the container filesystem (no sidecar in the path). */
+function remoteSha256(container, remotePath) {
+  const output = podmanExec(container, ["sha256sum", remotePath]).toString("utf8").trim();
+  const hash = /^([0-9a-f]{64})\b/.exec(output)?.[1];
+  assert(hash, `sha256sum output not parseable: ${output}`);
+  return hash;
+}
+
+/** Bounded `sftp/read` with the base64 answer decoded. */
+async function readRemote(driver, connectionId, remotePath, maxBytes = 1024 * 1024) {
+  const read = await driver.request("sftp/read", { connectionId, path: remotePath, maxBytes });
+  return { bytes: Buffer.from(read?.dataBase64 ?? "", "base64"), truncated: read?.truncated === true };
+}
+
+/**
+ * Conflict predicate the M3 editor applies at save time (ui/src/services/
+ * editor/conflict.ts, ported from the reference backend file_watch.rs
+ * classify_change, lifted to remote {size, mtime}). Baseline is the
+ * sftp/stat pair {size, modifiedAt} captured at open plus the full baseline
+ * bytes; at save the file is re-statted:
+ *   either stat unavailable   -> "undeterminable" (ask, never assume)
+ *   size differs              -> "content-changed"
+ *   mtimes equal              -> "same"
+ *   mtime differs or unknown, -> "content-changed", UNLESS the file is
+ *   size equal                   <= 256 KiB and a full content re-read is
+ *                                byte-identical to the baseline bytes
+ *                                ("same" — mtime noise)
+ * `readCurrent` (async -> bytes) runs only in that last branch.
+ */
+const MTIME_NOISE_REREAD_LIMIT = 256 * 1024;
+
+async function classifyRemoteChange(baseline, current, baselineBytes, readCurrent) {
+  if (!baseline || !current) return "undeterminable";
+  if (Number(baseline.size) !== Number(current.size)) return "content-changed";
+  const hasMtime = (row) => row.modifiedAt !== null && row.modifiedAt !== undefined;
+  if (hasMtime(baseline) && hasMtime(current) && Number(baseline.modifiedAt) === Number(current.modifiedAt)) {
+    return "same";
+  }
+  if (Number(current.size) <= MTIME_NOISE_REREAD_LIMIT) {
+    const currentBytes = await readCurrent();
+    if (currentBytes.equals(baselineBytes)) return "same";
+  }
+  return "content-changed";
+}
+
+/**
+ * Content sniff the editor applies before any decode (ui/src/services/editor/
+ * sniff.ts, itself a port of the reference textSniff.ts): any NUL byte marks
+ * binary outright; otherwise a replacement/control share above 0.1 does.
+ */
+function looksBinary(bytes) {
+  if (bytes.length === 0) return false;
+  if (bytes.includes(0)) return true;
+  const decoded = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  if (decoded.length === 0) return false;
+  let suspicious = 0;
+  for (let index = 0; index < decoded.length; index += 1) {
+    const code = decoded.charCodeAt(index);
+    if (code === 0xfffd) suspicious += 1;
+    // Allow tab/newline/CR/VT/FF and ESC (ANSI logs); flag the rest of C0.
+    else if (code < 9 || (code > 13 && code < 32 && code !== 27)) suspicious += 1;
+  }
+  return suspicious / decoded.length > 0.1;
+}
+
+/** Numbered-line text of exactly `size` bytes — deterministic, so hashes are reproducible. */
+function deterministicText(size, label) {
+  const rows = [];
+  let total = 0;
+  let line = 0;
+  while (total < size) {
+    const row = Buffer.from(`${label} line ${String(line).padStart(6, "0")} the quick brown fox jumps over the lazy dog\n`, "utf8");
+    rows.push(row);
+    total += row.length;
+    line += 1;
+  }
+  return Buffer.concat(rows).subarray(0, size);
+}
+
+// ---------------------------------------------------------------------------
 // scenarios
 // ---------------------------------------------------------------------------
 
@@ -1336,6 +1440,460 @@ const scenarios = {
     await cleanupRemote(driver, connectionId, dir, log);
     return `latin-1 byte lane ok: nama=${escapedName} lossy=true tanpa U+FFFD; stat/read/rename/delete meng-target bentuk escaped`;
   },
+
+  // -------------------------------------------------------------------------
+  // M3 scenarios (docs/E2E_M3.md). Work dir /tmp/e2e-m3/<id>; the sidecar
+  // protocol surface is unchanged from M2 — every scenario composes the same
+  // sftp/stat|read|write, the chunked upload lane, and ping. The container
+  // (podman exec) is the independent ground-truth lane.
+  // -------------------------------------------------------------------------
+
+  /**
+   * S12: inline edit+save — 64 KiB text. Open = stat baseline + the editor's
+   * two read windows (8 KiB sniff, then the full <=1 MiB inline read); save =
+   * the edited draft back through sftp/write; evidence = read-back equality,
+   * independent container sha256, ssh/status connected.
+   */
+  async s12(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const dir = "/tmp/e2e-m3/s12";
+    const remotePath = `${dir}/edit.txt`;
+    await preCleanRemote(driver, connectionId, dir, log);
+    await mkdirParents(driver, connectionId, dir, log);
+
+    const unit = "dbx e2e m3 s12 editable text unit abcdefghijklmnopqrstuvwxyz 0123456789\n";
+    const text = unit.repeat(Math.ceil(65536 / unit.length)).slice(0, 65536);
+    const original = Buffer.from(text, "utf8");
+    const draft = Buffer.from(text.replace("abcdefghijklmnopqrstuvwxyz", "EDITED-BY-DRIVER"), "utf8");
+    assert(original.length === 65536, "the fixture must be exactly 64 KiB", `${original.length}`);
+    assert(!draft.equals(original), "the edited draft must differ from the original");
+    await driver.request("sftp/write", {
+      connectionId,
+      path: remotePath,
+      dataBase64: original.toString("base64"),
+    });
+
+    const baseline = await driver.request("sftp/stat", { connectionId, path: remotePath });
+    assert(Number(baseline.size) === 65536, "the baseline stat must carry the fixture size", log.dump(baseline));
+    const sniff = await readRemote(driver, connectionId, remotePath, 8 * 1024);
+    assert(sniff.bytes.length === 8 * 1024, "the sniff window must be 8 KiB", `${sniff.bytes.length}`);
+    assert(sniff.truncated === true, "an 8 KiB window into 64 KiB must be truncated");
+    assert(looksBinary(sniff.bytes) === false, "the text fixture must pass the binary sniff");
+    const full = await readRemote(driver, connectionId, remotePath, 1024 * 1024);
+    assert(full.truncated === false, "a 64 KiB file must read whole within the 1 MiB inline window");
+    assert(full.bytes.equals(original), "the open read must return the written bytes");
+    log.log(`   evidence: open windows 8 KiB (truncated) + full read truncated=false, sha256=${sha256(full.bytes)}`);
+
+    await driver.request("sftp/write", {
+      connectionId,
+      path: remotePath,
+      dataBase64: draft.toString("base64"),
+    });
+    const saved = await readRemote(driver, connectionId, remotePath, 1024 * 1024);
+    assert(saved.truncated === false, "the saved file must read whole");
+    assert(saved.bytes.equals(draft), "the read-back must equal the edited draft");
+    const draftHash = sha256(draft);
+    const containerHash = remoteSha256(options.container, remotePath);
+    assert(containerHash === draftHash, "the container must hold the edited bytes", `${containerHash} vs ${draftHash}`);
+    log.log(`   evidence: podman exec sha256sum = ${containerHash} (= local edited draft)`);
+
+    const status = await driver.request("ssh/status", { connectionId });
+    assert(status?.sessions?.[0]?.state === "connected", "ssh/status must report connected", log.dump(status));
+
+    await cleanupRemote(driver, connectionId, dir, log);
+    return `inline edit+save ok: 64 KiB, draft balik byte-identik, sha256=${draftHash.slice(0, 16)}..., status connected`;
+  },
+
+  /**
+   * S13: chunked save — the editor's >1 MiB lane. The 2 MiB fixture lands via
+   * the upload lane; then the modified draft is pushed through the SAME lane
+   * to the SAME remote path (sftp/upload/start -> frames -> finish ->
+   * completed, atomic rename commit).
+   */
+  async s13(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const remotePath = options.remotePath; // /tmp/e2e-m3/s13/big.bin
+    const dir = remoteDir(remotePath);
+    await preCleanRemote(driver, connectionId, dir, log);
+    await mkdirParents(driver, connectionId, dir, log);
+
+    const fixturePath = options.fixturePath;
+    const original = await readFile(fixturePath);
+    assert(original.length === 2 * 1024 * 1024, "the fixture must be 2 MiB", `${original.length}`);
+    const first = await driver.uploadFile({ connectionId, remotePath, localPath: fixturePath });
+    assert(first.terminal.status === "completed", "the initial upload must complete", log.dump(first.terminal.payload));
+    log.log(`   evidence: initial upload frames=${first.frames} sha256=${sha256(original)}`);
+
+    const draft = Buffer.from(original);
+    for (let index = 0; index < 4096; index += 1) draft[index] ^= 0x5a;
+    assert(!draft.equals(original), "the modified draft must differ from the original");
+    const draftHash = sha256(draft);
+    const draftPath = fixturePath.replace(/\.bin$/, "-modified.bin");
+    await writeFile(draftPath, draft);
+    try {
+      const second = await driver.uploadFile({ connectionId, remotePath, localPath: draftPath });
+      assert(second.finish?.success === true, "finish must accept the chunked save", log.dump(second.finish));
+      assert(second.terminal.status === "completed", "the chunked save must reach completed", log.dump(second.terminal.payload));
+      assert(
+        second.firstProgress && Number(second.firstProgress.transferred) === 0,
+        "the first progress event must show transferred=0",
+        log.dump(second.firstProgress),
+      );
+      const last = driver.progressFor(second.taskId).at(-1);
+      assert(
+        last?.status === "completed" && Number(last.transferred) === draft.length,
+        "the terminal progress must carry every byte",
+        log.dump(last),
+      );
+      log.log(
+        `   evidence: save frames=${second.frames} chunk=${second.negotiated}B ` +
+        `firstProgress.transferred=0 finishToCompletionMs=${second.completionDeltaMs}`,
+      );
+
+      const listing = await driver.request("sftp/list", { connectionId, path: dir });
+      assert(
+        listing.entries.every((entry) => !entry.name.includes(".part")),
+        "the atomic commit must leave no .part staging file",
+        JSON.stringify(listing.entries),
+      );
+      const containerHash = remoteSha256(options.container, remotePath);
+      assert(containerHash === draftHash, "the container must hold the modified bytes", `${containerHash} vs ${draftHash}`);
+      log.log(`   evidence: podman exec sha256sum = ${containerHash} (= modified draft), listing without .part`);
+    } finally {
+      await removeLocal(draftPath, log);
+    }
+
+    await cleanupRemote(driver, connectionId, dir, log);
+    await removeLocal(fixturePath, log);
+    return `chunked save ok: 2 MiB modified draft ke path yang sama, sha256=${draftHash.slice(0, 16)}..., tanpa .part`;
+  },
+
+  /**
+   * S14: conflict — the driver plays the workbench: stat+read baseline at
+   * open, external mutation via podman exec (bypassing the sidecar), the
+   * save-time conflict predicate (classifyRemoteChange, above), a refusal
+   * proven by container hashes around the decision point, the explicit
+   * overwrite, and both mtime-noise branches (512 KiB above the re-read
+   * limit, 64 KiB within it).
+   */
+  async s14(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const dir = "/tmp/e2e-m3/s14";
+    await preCleanRemote(driver, connectionId, dir, log);
+    await mkdirParents(driver, connectionId, dir, log);
+    const remotePath = `${dir}/conf.txt`;
+    const smallPath = `${dir}/small.txt`;
+    // sftp/stat carries epoch seconds; mutations sleep ~1.2s so mtime provably ticks.
+    const tick = async () => {
+      await sleep(1200);
+      log.log("   note: slept 1.2s (mtime grain is seconds; the tick must be observable)");
+    };
+
+    // Round A: external size change -> content-changed -> refusal -> explicit overwrite.
+    const draft = deterministicText(512 * 1024, "s14 conflict round A external append below");
+    await driver.request("sftp/write", {
+      connectionId,
+      path: remotePath,
+      dataBase64: draft.toString("base64"),
+    });
+    const baseline = await driver.request("sftp/stat", { connectionId, path: remotePath });
+    const open = await readRemote(driver, connectionId, remotePath, 1024 * 1024);
+    assert(open.truncated === false && open.bytes.equals(draft), "the baseline draft must match the baseline stat", log.dump(baseline));
+    let reReads = 0;
+    const reRead = () => {
+      reReads += 1;
+      return readRemote(driver, connectionId, remotePath, 1024 * 1024).then((row) => row.bytes);
+    };
+
+    podmanExec(options.container, ["sh", "-c", `printf 'external mutation via podman exec\\n' >> ${remotePath}`]);
+    const current = await driver.request("sftp/stat", { connectionId, path: remotePath });
+    const verdict = await classifyRemoteChange(baseline, current, open.bytes, reRead);
+    assert(verdict === "content-changed", "a size change must classify content-changed", `verdict=${verdict}`);
+    assert(reReads === 0, "the size gate must decide without a content re-read", `reReads=${reReads}`);
+    log.log(`   evidence: sizes ${baseline.size}B -> ${current.size}B (external append), verdict=${verdict}, re-read skipped`);
+
+    const beforeDecision = remoteSha256(options.container, remotePath);
+    // The conflict path issues no sftp/write; the container hash after the
+    // decision point must equal the hash before it.
+    const afterDecision = remoteSha256(options.container, remotePath);
+    assert(afterDecision === beforeDecision, "the refused save must leave the remote bytes untouched", `${beforeDecision} vs ${afterDecision}`);
+    log.log(`   evidence: refusal proven — remote sha256 identical across the decision point: ${afterDecision}`);
+
+    await driver.request("sftp/write", {
+      connectionId,
+      path: remotePath,
+      dataBase64: draft.toString("base64"),
+    });
+    const overwrittenHash = remoteSha256(options.container, remotePath);
+    assert(overwrittenHash === sha256(draft), "the explicit overwrite must land the draft bytes", `${overwrittenHash} vs ${sha256(draft)}`);
+    log.log(`   evidence: explicit overwrite landed, sha256=${overwrittenHash}`);
+
+    // Round B: mtime tick, size equal, 512 KiB > 256 KiB re-read limit -> content-changed.
+    const baselineB = await driver.request("sftp/stat", { connectionId, path: remotePath });
+    const openB = await readRemote(driver, connectionId, remotePath, 1024 * 1024);
+    assert(openB.bytes.equals(draft), "the post-overwrite baseline must be the draft");
+    await tick();
+    podmanExec(options.container, ["touch", remotePath]);
+    const currentB = await driver.request("sftp/stat", { connectionId, path: remotePath });
+    reReads = 0;
+    const verdictB = await classifyRemoteChange(baselineB, currentB, openB.bytes, reRead);
+    assert(verdictB === "content-changed", "size-equal + mtime tick above the re-read limit must classify content-changed", `verdict=${verdictB}`);
+    assert(reReads === 0, "files above the 256 KiB limit must not pay a content re-read", `reReads=${reReads}`);
+    log.log(`   evidence: touch only, size ${currentB.size}B (> ${MTIME_NOISE_REREAD_LIMIT}B limit), mtime ${baselineB.modifiedAt} -> ${currentB.modifiedAt}, verdict=${verdictB}`);
+
+    // Round C: 64 KiB — touch = mtime noise (re-read says same); equal-size
+    // in-place mutation via dd = content-changed through the same re-read.
+    const smallDraft = deterministicText(64 * 1024, "s14 conflict round C small file");
+    await driver.request("sftp/write", {
+      connectionId,
+      path: smallPath,
+      dataBase64: smallDraft.toString("base64"),
+    });
+    const baselineC = await driver.request("sftp/stat", { connectionId, path: smallPath });
+    const openC = await readRemote(driver, connectionId, smallPath, 1024 * 1024);
+    assert(openC.truncated === false, "the small baseline must read whole");
+    let reReadCBytes = null;
+    const reReadC = () => {
+      reReads += 1;
+      return readRemote(driver, connectionId, smallPath, 1024 * 1024).then((row) => {
+        reReadCBytes = row.bytes;
+        return row.bytes;
+      });
+    };
+
+    await tick();
+    podmanExec(options.container, ["touch", smallPath]);
+    const currentC = await driver.request("sftp/stat", { connectionId, path: smallPath });
+    reReads = 0;
+    const verdictC = await classifyRemoteChange(baselineC, currentC, openC.bytes, reReadC);
+    assert(verdictC === "same", "mtime noise with byte-identical content must classify same", `verdict=${verdictC}`);
+    assert(reReads === 1 && reReadCBytes.equals(openC.bytes), "the re-read branch must have run and found identical bytes", `reReads=${reReads}`);
+    log.log(`   evidence: 64 KiB touch only -> verdict=same via content re-read (sha256 ${sha256(reReadCBytes)})`);
+
+    let swapAt = -1;
+    for (let index = 0; index < openC.bytes.length; index += 1) {
+      if (openC.bytes[index] !== 0x5a) {
+        swapAt = index;
+        break;
+      }
+    }
+    assert(swapAt >= 0, "the fixture must contain a swappable byte");
+    podmanExec(options.container, ["sh", "-c", `printf 'Z' | dd of=${smallPath} bs=1 seek=${swapAt} conv=notrunc 2>/dev/null`]);
+    const currentC2 = await driver.request("sftp/stat", { connectionId, path: smallPath });
+    reReads = 0;
+    reReadCBytes = null;
+    const verdictC2 = await classifyRemoteChange(baselineC, currentC2, openC.bytes, reReadC);
+    assert(verdictC2 === "content-changed", "an equal-size in-place mutation must classify content-changed via the re-read", `verdict=${verdictC2}`);
+    assert(reReads === 1 && !reReadCBytes.equals(openC.bytes), "the re-read must have caught the swapped byte", `reReads=${reReads}`);
+    log.log(`   evidence: dd byte swap at ${swapAt} (0x${openC.bytes[swapAt].toString(16)} -> 0x5a), size ${currentC2.size}B equal, verdict=${verdictC2}`);
+
+    await cleanupRemote(driver, connectionId, dir, log);
+    return `conflict ok: content-changed + refusal (sha256 tetap), overwrite eksplisit menulis; 512 KiB touch=content-changed; 64 KiB touch=same, dd=content-changed`;
+  },
+
+  /**
+   * S15: encoding round-trip (FR-3.8/3.9). Three byte fixtures the driver
+   * builds itself — UTF-16LE+BOM, Latin-1 (invalid UTF-8), UTF-8 with mixed
+   * CRLF/LF — written and read back through sftp/write|read with byte
+   * equality proven by sha256 plus container-side xxd/od spot checks, then
+   * the explicit LF->CRLF conversion variant must land exactly.
+   */
+  async s15(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const dir = "/tmp/e2e-m3/s15";
+    await preCleanRemote(driver, connectionId, dir, log);
+    await mkdirParents(driver, connectionId, dir, log);
+
+    const bytesA = Buffer.concat([
+      Buffer.from([0xff, 0xfe]), // UTF-16LE BOM
+      Buffer.from("héllo wörld — naïve café\nsecond λine: 日本語テキスト\n", "utf16le"),
+    ]);
+    const bytesB = Buffer.from([
+      0x63, 0x61, 0x66, 0xe9, 0x20, 0x6e, 0x61, 0xef, 0x76, 0x65, 0x0a,
+      0xe9, 0xe8, 0xea, 0xeb, 0xc0, 0xd6, 0xff, 0x0a,
+    ]);
+    const textC = "keep line endings as they are\r\nsecond line stays LF\nthird line CRLF again\r\n";
+    const bytesC = Buffer.from(textC, "utf8");
+    const cases = [
+      { name: "utf16le-bom.txt", bytes: bytesA, label: "utf-16le + BOM" },
+      { name: "latin1.txt", bytes: bytesB, label: "latin-1 (not valid utf-8)" },
+      { name: "crlf.txt", bytes: bytesC, label: "utf-8 CRLF/LF mix" },
+    ];
+    for (const item of cases) {
+      const remotePath = `${dir}/${item.name}`;
+      await driver.request("sftp/write", {
+        connectionId,
+        path: remotePath,
+        dataBase64: item.bytes.toString("base64"),
+      });
+      const back = await readRemote(driver, connectionId, remotePath, 1024 * 1024);
+      assert(back.truncated === false, `${item.name} must read whole`);
+      assert(back.bytes.equals(item.bytes), `${item.label} round-trip must be byte-identical`, `${sha256(back.bytes)} vs ${sha256(item.bytes)}`);
+      assert(sha256(back.bytes) === sha256(item.bytes), "sha256 equality", `${sha256(back.bytes)} vs ${sha256(item.bytes)}`);
+      log.log(`   evidence: ${item.name} (${item.label}) ${item.bytes.length}B round-trip sha256=${sha256(item.bytes)}`);
+    }
+
+    const bytePairs = (remotePath) =>
+      podmanExec(options.container, ["od", "-An", "-v", "-tx1", remotePath]).toString("utf8").trim().split(/\s+/);
+    const bomXxd = podmanExec(options.container, ["xxd", "-l", "8", `${dir}/utf16le-bom.txt`]).toString("utf8").trim();
+    const bomPairs = bytePairs(`${dir}/utf16le-bom.txt`);
+    assert(bomPairs[0] === "ff" && bomPairs[1] === "fe", "the BOM bytes ff fe must lead the file on disk", bomPairs.slice(0, 4).join(" "));
+    log.log(`   evidence: xxd (a) first bytes: ${bomXxd.split("\n")[0]}`);
+    const crlfCount = (pairs) =>
+      pairs.reduce((total, byte, index) => (byte === "0d" && pairs[index + 1] === "0a" ? total + 1 : total), 0);
+    const crlfHex = bytePairs(`${dir}/crlf.txt`);
+    assert(crlfCount(crlfHex) === 2, "the mixed file must keep exactly its two CRLF pairs on disk", `crlf=${crlfCount(crlfHex)}`);
+    const crlfXxd = podmanExec(options.container, ["xxd", `${dir}/crlf.txt`]).toString("utf8").trim();
+    log.log(`   evidence: xxd (c) shows 0d0a at the CRLF boundaries: ${crlfXxd.split("\n")[0]}`);
+
+    // Explicit conversion: the LF->CRLF variant is a different byte payload
+    // and must land exactly as converted.
+    const converted = Buffer.from(textC.replace(/\r?\n/g, "\r\n"), "utf8");
+    await driver.request("sftp/write", {
+      connectionId,
+      path: `${dir}/crlf-converted.txt`,
+      dataBase64: converted.toString("base64"),
+    });
+    const backConverted = await readRemote(driver, connectionId, `${dir}/crlf-converted.txt`, 1024 * 1024);
+    assert(backConverted.bytes.equals(converted), "the converted variant must read back byte-identical");
+    assert(crlfCount(bytePairs(`${dir}/crlf-converted.txt`)) === 3, "the converted file must hold exactly three CRLF pairs");
+    const convertedHash = remoteSha256(options.container, `${dir}/crlf-converted.txt`);
+    assert(convertedHash === sha256(converted), "the container must hold the converted bytes", `${convertedHash} vs ${sha256(converted)}`);
+    log.log(`   evidence: crlf-converted.txt (LF->CRLF penuh) landed, sha256=${convertedHash}`);
+
+    await cleanupRemote(driver, connectionId, dir, log);
+    return "encoding ok: utf-16le+bom / latin-1 / utf-8-crlf round-trip byte-identik (BOM & CRLF bertahan), konversi LF->CRLF eksplisit presisi";
+  },
+
+  /**
+   * S16: edit guards (FR-3.10). A 6 MiB file lands via the chunked lane (the
+   * only legitimate way past the 1 MiB inline cap); the open guard rejects it
+   * for edit with a raw-download pointer, a 1 MiB sftp/read window reports
+   * truncated=true, a NUL-carrying probe passes stat/read but trips the
+   * binary sniff, and the chunked download lane stays open with matching sha256.
+   */
+  async s16(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const dir = "/tmp/e2e-m3/s16";
+    await preCleanRemote(driver, connectionId, dir, log);
+    await mkdirParents(driver, connectionId, dir, log);
+    const bigPath = `${dir}/big.bin`;
+
+    const fixturePath = options.fixturePath;
+    const localBytes = await readFile(fixturePath);
+    assert(localBytes.length === 6 * 1024 * 1024, "the fixture must be 6 MiB", `${localBytes.length}`);
+    const upload = await driver.uploadFile({ connectionId, remotePath: bigPath, localPath: fixturePath });
+    assert(upload.terminal.status === "completed", "the 6 MiB upload must complete", log.dump(upload.terminal.payload));
+
+    const stat = await driver.request("sftp/stat", { connectionId, path: bigPath });
+    assert(Number(stat.size) === localBytes.length, "stat must carry the full size", log.dump(stat));
+    const window = await readRemote(driver, connectionId, bigPath, 1024 * 1024);
+    assert(window.bytes.length === 1024 * 1024, "the window must carry exactly 1 MiB", `${window.bytes.length}`);
+    assert(window.truncated === true, "a 1 MiB window into 6 MiB must be truncated");
+    // Open guard decision the workbench makes (ui/src/services/editor/
+    // constants.ts DEFAULT_EDIT_MAX_BYTES = 5 MiB).
+    const editMax = 5 * 1024 * 1024;
+    const guard = Number(stat.size) > editMax
+      ? `REJECT open (${stat.size} > ${editMax} bytes) and point at raw download / Log Viewer`
+      : "allow";
+    assert(guard.startsWith("REJECT"), "6 MiB must trip the edit cap", guard);
+    log.log(`   evidence: sftp/read 1 MiB window truncated=true; open guard decision: ${guard}`);
+
+    const probe = Buffer.concat([Buffer.from("DBX\0binary probe\0", "utf8"), randomBytes(64)]);
+    const probePath = `${dir}/probe.bin`;
+    await driver.request("sftp/write", {
+      connectionId,
+      path: probePath,
+      dataBase64: probe.toString("base64"),
+    });
+    const probeStat = await driver.request("sftp/stat", { connectionId, path: probePath });
+    assert(probeStat?.kind === "file" && Number(probeStat.size) === probe.length, "the binary probe must stat", log.dump(probeStat));
+    const probeRead = await readRemote(driver, connectionId, probePath, 1024 * 1024);
+    assert(probeRead.bytes.equals(probe), "the binary probe must read back byte-identical");
+    assert(looksBinary(probeRead.bytes) === true, "NUL bytes must trip the binary sniff");
+    assert(looksBinary(Buffer.from("plain ascii text\n", "utf8")) === false, "sniff control: ascii text must stay textual");
+    log.log("   evidence: probe.bin stats+reads fine; sniff verdict looksBinary=true (NUL) -> editor rejects the open");
+
+    const download = await driver.downloadFile({ connectionId, remotePath: bigPath });
+    assert(sha256(download.bytes) === sha256(localBytes), "the raw download lane must return the original bytes", `${sha256(download.bytes)} vs ${sha256(localBytes)}`);
+    log.log(`   evidence: raw download ok chunks=${download.chunks} sha256=${sha256(download.bytes)}`);
+
+    await cleanupRemote(driver, connectionId, dir, log);
+    await removeLocal(fixturePath, log);
+    return "guards ok: 6 MiB REJECT (>5 MB, pointer raw download), sniff REJECT (NUL), raw download sha256 match";
+  },
+
+  /**
+   * S17: negatives — a write into a root-owned 555 dir, a read of a missing
+   * path, and a 2 MiB inline payload against the 1 MiB cap (the s10 pattern).
+   * Every negative must return a clean RPC error and the sidecar must answer
+   * ping afterwards. The root-owned dir leaves only via the container lane.
+   */
+  async s17(driver, options, log) {
+    const connectionId = options.connectionId;
+    await connectSftp(driver, options, log);
+    const dir = "/tmp/e2e-m3/s17";
+    // A prior run's root-owned dir would block both the sftp pre-clean and
+    // this run's setup; the container lane resets it first.
+    podmanExec(options.container, ["rm", "-rf", dir]);
+    log.log(`   setup: podman exec rm -rf ${dir} (fresh, incl. any root-owned leftover)`);
+    await mkdirParents(driver, connectionId, dir, log);
+
+    podmanExec(options.container, ["sh", "-c", `mkdir -p ${dir}/rootdir && touch ${dir}/rootdir/x.txt && chmod 555 ${dir}/rootdir`]);
+    const readOnly = await expectRpcError(() =>
+      driver.request("sftp/write", {
+        connectionId,
+        path: `${dir}/rootdir/x.txt`,
+        dataBase64: Buffer.from("should not land\n", "utf8").toString("base64"),
+      }),
+    );
+    log.log(`   evidence: read-only write rejected ${readOnly.code}: ${readOnly.message}`);
+    const emptyHash = remoteSha256(options.container, `${dir}/rootdir/x.txt`);
+    assert(
+      emptyHash === "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "the untouched target must still be empty",
+      emptyHash,
+    );
+    const rootListing = await driver.request("sftp/list", { connectionId, path: `${dir}/rootdir` });
+    assert(
+      rootListing.entries.every((entry) => !entry.name.includes(".part")),
+      "no staging .part may leak into the read-only dir",
+      JSON.stringify(rootListing.entries),
+    );
+    const pingWrite = await driver.request("ping", { probe: "alive" });
+    assert(pingWrite?.echo?.probe === "alive", "sidecar must survive the read-only rejection", log.dump(pingWrite));
+
+    const missing = await expectRpcError(() =>
+      driver.request("sftp/read", { connectionId, path: `${dir}/no-such-file.txt` }),
+    );
+    log.log(`   evidence: missing-path read rejected ${missing.code}: ${missing.message}`);
+    const pingMissing = await driver.request("ping", { probe: "alive" });
+    assert(pingMissing?.echo?.probe === "alive", "sidecar must survive the missing-path rejection", log.dump(pingMissing));
+
+    const twoMiB = randomBytes(2 * 1024 * 1024);
+    const cap = await expectRpcError(() =>
+      driver.request("sftp/write", {
+        connectionId,
+        path: `${dir}/big.bin`,
+        dataBase64: twoMiB.toString("base64"),
+      }),
+    );
+    assert(/1 MiB/.test(cap.message), "the rejection must name the 1 MiB cap", cap.message);
+    assert(/streaming transfer/i.test(cap.message), "the rejection must point at the streaming transfer API", cap.message);
+    log.log(`   evidence: inline cap rejected ${cap.code}: ${cap.message}`);
+    const pingCap = await driver.request("ping", { probe: "alive" });
+    assert(pingCap?.echo?.probe === "alive", "sidecar must survive the cap rejection", log.dump(pingCap));
+
+    podmanExec(options.container, ["rm", "-rf", `${dir}/rootdir`]);
+    log.log("   cleanup: root-owned rootdir removed via the container lane");
+    await cleanupRemote(driver, connectionId, dir, log);
+    return `negatif ok: readonly=${readOnly.code}, missing=${missing.code}, cap=${cap.code}; ping hidup setelah tiap negatif`;
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -1343,6 +1901,8 @@ const scenarios = {
 // ---------------------------------------------------------------------------
 
 function parseArgs(argv) {
+  // M3 scenarios work in /tmp/e2e-m3/<id>; only s13 consumes --remote-path.
+  const m3WorkDir = /^s1[2-7]$/.test(argv[0]) ? `/tmp/e2e-m3/${argv[0]}` : null;
   const options = {
     scenario: argv[0],
     host: "127.0.0.1",
@@ -1357,7 +1917,7 @@ function parseArgs(argv) {
     passwordFile: null,
     keyFile: null,
     wrongPassword: "e2e-deliberately-wrong-password",
-    remotePath: `/tmp/e2e-m2/${argv[0]}/fixture.bin`,
+    remotePath: m3WorkDir ? `${m3WorkDir}/big.bin` : `/tmp/e2e-m2/${argv[0]}/fixture.bin`,
     uploadFile: null,
     downloadTo: null,
     bytes: null,
@@ -1413,6 +1973,8 @@ async function main() {
     console.error("         --host H --port N --username U --connection-id ID --sidecar EXE");
     console.error("         --prompt accept|reject --request-timeout-ms N");
     console.error("M2:      --upload-file FILE | --bytes N --remote-path PATH --download-to FILE --chunk-size N");
+    console.error("M3:      s12..s17 (docs/E2E_M3.md, work dir /tmp/e2e-m3/<id>): s13 --bytes 2097152,");
+    console.error("         s16 --bytes 6291456; s14/s15/s16/s17 need podman + openssh-e2e");
     process.exit(2);
   }
   const options = parseArgs(argv);

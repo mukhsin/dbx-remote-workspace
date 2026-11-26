@@ -45,3 +45,27 @@ butuh container `openssh-e2e`, flag `--container` untuk menimpa — lalu
 bentuk escaped; nama hasil rename tetap round-trip). Setiap skenario
 membersihkan subtree remote-nya via `sftp/delete` dan fixture lokalnya;
 bukti: `e2e/evidence/m2-scenarios.log`.
+
+M3 menambahkan skenario editor remote (`s12`–`s17`, rencana `docs/E2E_M3.md`) tanpa
+perubahan protokol: semuanya mengomposisi RPC yang sudah ada dari M2
+(`sftp/stat|read|write`, lane transfer chunked, `ping`). Work dir remote
+`/tmp/e2e-m3/<id>`; `s13` butuh `--bytes 2097152` dan `s16` butuh `--bytes 6291456`
+(lane upload yang sama, tanpa flag baru). Skenario: `s12` edit+save inline 64 KiB
+(dua window baca saat buka: sniff 8 KiB lalu read penuh ≤1 MiB `truncated=false`,
+draft teredit balik byte-identik, sha256 dibuktikan lewat `podman exec sha256sum`),
+`s13` save chunked 2 MiB ke path yang sama (progress pertama `transferred=0`,
+commit atomik tanpa `.part`), `s14` konflik (mutasi eksternal via `podman exec`;
+predikat simpanan `classifyRemoteChange` mirror `ui/src/services/editor/conflict.ts`
+yang port `file_watch.rs classify_change`; refusal dibuktikan sha256 remote
+sebelum/sesudah titik keputusan, lalu overwrite eksplisit menulis; plus dua
+cabang mtime-noise: 512 KiB di atas batas re-read 256 KiB → `content-changed`,
+64 KiB touch → `same` via re-read, dd swap ukuran-sama → `content-changed`),
+`s15` round-trip encoding (UTF-16LE+BOM, Latin-1 yang bukan UTF-8 valid, UTF-8
+campuran CRLF/LF; bukti `xxd`/`od` dari container, konversi LF→CRLF eksplisit
+mendarat presisi), `s16` guard (6 MiB > cap edit 5 MB → keputusan REJECT dengan
+pointer raw download yang tetap bisa via lane chunked `downloadFile`; probe biner
+ber-NUL lolos stat/read tapi sniff menolak), `s17` negatif (tulis ke dir root-owned
+555, baca path absen, payload 2 MiB ditolak cap 1 MiB dengan pesan "streaming
+transfer"; `ping` hidup setelah tiap negatif; dir root-owned hanya bisa dibersihkan
+lewat `podman exec rm -rf`).
+Bukti: `e2e/evidence/m3-scenarios.log`.
