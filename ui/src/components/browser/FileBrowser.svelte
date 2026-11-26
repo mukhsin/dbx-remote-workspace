@@ -24,6 +24,18 @@
   let menu = $state<{ entry: SftpEntry; side: PaneSide; x: number; y: number } | null>(null);
   let fileInput = $state<HTMLInputElement | undefined>(undefined);
   let folderInput = $state<HTMLInputElement | undefined>(undefined);
+  // Delete asks once (owner decision 2026-11-26); rename stays inline.
+  let confirmDelete = $state<{ entry: SftpEntry; side: PaneSide } | null>(null);
+
+  function requestDelete(entry: SftpEntry, side: PaneSide): void {
+    confirmDelete = { entry, side };
+  }
+
+  function runConfirmedDelete(): void {
+    const pending = confirmDelete;
+    confirmDelete = null;
+    if (pending) void deleteEntry(pending.side, pending.entry);
+  }
 
   // The browser view mounts only while connected; idempotent on re-entry.
   $effect(() => {
@@ -78,7 +90,7 @@
       data-testid="toolbar-delete"
       disabled={!selected}
       onclick={() => {
-        if (selected) void deleteEntry(panes.active, selected);
+        if (selected) requestDelete(selected, panes.active);
       }}
     >
       <Trash2 size={14} />
@@ -134,8 +146,9 @@
   {/if}
 
   <div class="grid gap-3 md:grid-cols-2">
-    <FilePane side="remote" onentrymenu={openMenu} />
+    <!-- FileZilla layout (owner decision 2026-11-26): local left, remote right. -->
     <FilePane side="local" onentrymenu={openMenu} />
+    <FilePane side="remote" onentrymenu={openMenu} />
   </div>
 
   <TransferQueue />
@@ -175,8 +188,46 @@
     onopen={(entry) => openEntry(menu!.side, entry)}
     ondownload={(entry) => void downloadEntry(entry)}
     onrename={(entry) => startRename(menu!.side, entry)}
-    ondelete={(entry) => void deleteEntry(menu!.side, entry)}
+    ondelete={(entry) => requestDelete(entry, menu!.side)}
     oncopypath={(entry) => copyPath(entry)}
     onclose={() => (menu = null)}
   />
+{/if}
+
+{#if confirmDelete}
+  <div
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+    role="dialog"
+    aria-modal="true"
+    data-testid="confirm-dialog"
+  >
+    <div
+      class="grid gap-2 rounded-lg border p-4 shadow-lg"
+      style="background: var(--card, var(--background, #1e1e20)); border-color: var(--border); min-width: 300px"
+    >
+      <p class="text-sm font-medium">{t("browser.confirm.deleteTitle")}</p>
+      <p class="text-xs opacity-90">
+        <span class="font-medium" data-testid="confirm-name">{confirmDelete.entry.name}</span>
+        · {t("browser.confirm.deleteMessage")}
+      </p>
+      <div class="mt-1 flex justify-end gap-2">
+        <button
+          class="rounded px-2.5 py-1.5 text-xs font-medium hover:opacity-90"
+          style="background: var(--primary); color: var(--primary-foreground)"
+          data-testid="confirm-cancel"
+          onclick={() => (confirmDelete = null)}
+        >
+          {t("browser.confirm.cancel")}
+        </button>
+        <button
+          class="rounded px-2.5 py-1.5 text-xs font-medium hover:opacity-90"
+          style="background: var(--destructive, #dc2626); color: #fff"
+          data-testid="confirm-delete"
+          onclick={runConfirmedDelete}
+        >
+          {t("browser.confirm.deleteConfirm")}
+        </button>
+      </div>
+    </div>
+  </div>
 {/if}

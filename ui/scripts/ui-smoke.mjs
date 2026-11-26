@@ -289,16 +289,39 @@ async function main() {
       check("toolbar: rename readme.txt -> readme-renamed.txt", renamed.ok && !renamed.old, JSON.stringify(renamed));
       await screenshot(cdp, "05-renamed-entry.png");
 
-      // 6. Delete an entry (FR-2.5)
+      // 6. Delete an entry (FR-2.5) — delete asks for confirmation
+      //    (owner decision 2026-11-26); rename does not.
       await evalPage(cdp, `${paneEntry("remote", "readme-renamed.txt")}.dispatchEvent(new MouseEvent("click", { bubbles: true }))`);
       await evalPage(cdp, `document.querySelector('[data-testid="toolbar-delete"]').click()`);
+      const dialog = await waitFor(
+        cdp,
+        `(() => {
+          const name = document.querySelector('[data-testid="confirm-name"]')?.textContent ?? "";
+          const rowStill = !!${paneEntry("remote", "readme-renamed.txt")};
+          return { ok: !!document.querySelector('[data-testid="confirm-dialog"]') && name === "readme-renamed.txt" && rowStill, name, rowStill };
+        })()`,
+        5000,
+        "confirm dialog",
+      );
+      check("delete opens a confirm dialog naming the entry, nothing deleted yet", dialog.ok, JSON.stringify(dialog));
+      await screenshot(cdp, "06-delete-confirm-dialog.png");
+      await evalPage(cdp, `document.querySelector('[data-testid="confirm-cancel"]').click()`);
+      const kept = await waitFor(
+        cdp,
+        `({ ok: !document.querySelector('[data-testid="confirm-dialog"]') && !!${paneEntry("remote", "readme-renamed.txt")} })`,
+        5000,
+        "cancel keeps the entry",
+      );
+      check("cancel closes the dialog and keeps the entry", kept.ok);
+      await evalPage(cdp, `document.querySelector('[data-testid="toolbar-delete"]').click()`);
+      await evalPage(cdp, `document.querySelector('[data-testid="confirm-delete"]').click()`);
       const deleted = await waitFor(
         cdp,
-        `({ ok: !${paneEntry("remote", "readme-renamed.txt")} })`,
+        `({ ok: !document.querySelector('[data-testid="confirm-dialog"]') && !${paneEntry("remote", "readme-renamed.txt")} })`,
         5000,
         "delete",
       );
-      check("toolbar: delete removes readme-renamed.txt", deleted.ok);
+      check("confirm deletes readme-renamed.txt", deleted.ok);
       await screenshot(cdp, "06-entry-deleted.png");
 
       // 7. Inline-lane small upload: dropped File under the 1 MiB cap writes

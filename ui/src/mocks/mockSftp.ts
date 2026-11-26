@@ -108,11 +108,20 @@ export function createMockSftp() {
     tree.write(stagingPath, new Uint8Array(0));
     const step = (): void => {
       if (task.cancelled) {
-        tree.delete(stagingPath, false);
+        try {
+          tree.delete(stagingPath, false);
+        } catch {
+          // The cancel handler already removed it (S8 immediate cleanup).
+        }
         return;
       }
       if (task.pushedBytes >= staged.byteLength) {
-        tree.rename(stagingPath, task.remotePath);
+        try {
+          tree.rename(stagingPath, task.remotePath);
+        } catch (error) {
+          console.error(`[mock] staging commit failed for ${task.taskId}: ${String(error)}`);
+          return;
+        }
         emitUploadProgress(task, staged.byteLength, "completed");
         return;
       }
