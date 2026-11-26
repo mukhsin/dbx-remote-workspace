@@ -1,18 +1,18 @@
-// Search orchestration and chunked export for the M4 log explorer. The
-// search pipeline is fresh composition of the landed logs modules (parser,
-// filter, reader) per docs/PLAN_M4.md U5; the per-file parse cache is fresh
-// work for NFR-2.7 and PLAN_M4 risk 2. Export chunk mechanics follow
+// Search orchestration and chunked export for the M4 log explorer, called by
+// the RPC dispatch arms in main.rs (logs/open, logs/search, logs/export).
+// The search pipeline is fresh composition of the landed logs modules
+// (parser, filter, reader) per docs/PLAN_M4.md U5; the per-file parse cache
+// is fresh work for NFR-2.7 and PLAN_M4 risk 2. Export chunk mechanics follow
 // yxlongery/dbx-logviewer backend/src/download.rs (Apache-2.0), modified from
 // original: the reference's chunk cursor counts matching lines and rescans
 // from line 0 on every call (download.rs L49-59), which is quadratic; the
 // cursor here carries a byte offset resumed at an entry boundary, so a full
 // export scans the file once (PLAN_M4 contract decision 8), filtering runs at
 // entry level so continuation lines follow their entry (FR-4.15, decision 2),
-// and the caps are 5000 lines or 1 MiB of file bytes per chunk. The RPC
-// dispatch calls this later in M4; until then it is intentionally uncalled.
-#![allow(dead_code)]
+// and the caps are 5000 lines or 1 MiB of file bytes per chunk.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::Mutex;
 
 use serde::Serialize;
 
@@ -202,24 +202,101 @@ pub(crate) struct SearchEntry {
 
 pub(crate) async fn search<S: ByteSource>(
     source: &S,
-    cache: &mut ParseCache,
+    cache: &Mutex<ParseCache>,
     key: &str,
     request: SearchRequest<'_>,
 ) -> Result<SearchOutcome, String> {
-    if let Some(cached) = cache.get(key) {
-        // Cached entries belong to the parser that produced them; a manual
-        // override (FR-4.13) must not read another parser's parse output.
-        if request
-            .forced
-            .as_ref()
-            .map_or(true, |parser| parser.kind() == cached.parser)
-        {
-            return Ok(build_page(cached.parser, &cached.entries, &request));
-        }
+    // The guard never spans an await: RPC requests run concurrently on SDK
+    // worker threads, so a search blocked on a remote read must not freeze
+    // every other call behind this mutex. Cached entries belong to the
+    // parser that produced them; a manual override (FR-4.13) must not read
+    // another parser's parse output.
+    let cached = {
+        let mut guard = cache.lock().expect("parse cache");
+        guard.get(key).and_then(|cached| {
+            (request
+                .forced
+                .as_ref()
+                .map_or(true, |parser| parser.kind() == cached.parser))
+            .then(|| build_page(cached.parser, &cached.entries, &request))
+        })
+    };
+    if let Some(outcome) = cached {
+        return Ok(outcome);
     }
     let (parser, entries) = load_entries(source, request.forced.clone(), request.custom).await?;
-    cache.put(key, parser, &entries);
+    cache.lock().expect("parse cache").put(key, parser, &entries);
     Ok(build_page(parser, &entries, &request))
+}
+
+/// The logs/open parse summary (docs/E2E_M4.md S19): the chosen parser, the
+/// entry count, and the continuation lines grouped under those entries.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OpenSummary {
+    pub(crate) parser: ParserKind,
+    pub(crate) entries: usize,
+    pub(crate) continuation_lines: usize,
+}
+
+fn count_continuations(entries: &[Entry]) -> usize {
+    let lines: usize = entries
+        .iter()
+        .map(|entry| entry.line_count as usize)
+        .sum();
+    lines - entries.len()
+}
+
+/// Parses one file for logs/open: full bounded read, one parse, cache put,
+/// counts reported. Later logs/search calls on the same file hit the same
+/// cache, so open and search never parse the file twice.
+pub(crate) async fn open<S: ByteSource>(
+    source: &S,
+    cache: &Mutex<ParseCache>,
+    key: &str,
+    forced: Option<Parser>,
+    custom: Option<&CustomParser>,
+) -> Result<OpenSummary, String> {
+    let cached = {
+        let mut guard = cache.lock().expect("parse cache");
+        guard.get(key).and_then(|cached| {
+            (forced.as_ref().map_or(true, |parser| parser.kind() == cached.parser)).then(|| {
+                OpenSummary {
+                    parser: cached.parser,
+                    entries: cached.entries.len(),
+                    continuation_lines: count_continuations(&cached.entries),
+                }
+            })
+        })
+    };
+    if let Some(summary) = cached {
+        return Ok(summary);
+    }
+    let (parser, entries) = load_entries(source, forced, custom).await?;
+    cache.lock().expect("parse cache").put(key, parser, &entries);
+    Ok(OpenSummary {
+        parser,
+        entries: entries.len(),
+        continuation_lines: count_continuations(&entries),
+    })
+}
+
+// Head sample an export chunk detects over when the caller sends no parser;
+// same size as the parser's own detect sample.
+const DETECT_SAMPLE_BYTES: usize = 64 * 1024;
+
+/// The parser an export chunk runs with: the caller's forced parser, else
+/// detection over one bounded head sample. Export never rescans the file to
+/// pick a parser (decision 8).
+pub(crate) async fn resolve_parser<S: ByteSource>(
+    source: &S,
+    forced: Option<Parser>,
+    custom: Option<&CustomParser>,
+) -> Result<Parser, String> {
+    if let Some(parser) = forced {
+        return Ok(parser);
+    }
+    let (head, _) = source.read_chunk(0, DETECT_SAMPLE_BYTES).await?;
+    Ok(detect(&String::from_utf8_lossy(&head), custom).parser)
 }
 
 // One full bounded read pass, then a single parse. Files are read in 1 MiB
@@ -525,10 +602,10 @@ mod tests {
     async fn search_paginates_and_counts_the_full_match_total() {
         let lines: Vec<String> = (1..=6).map(|day| log_line(day, "INFO", "m")).collect();
         let source = MemoryFile::new(&file_bytes(&lines));
-        let mut cache = ParseCache::new();
+        let cache = Mutex::new(ParseCache::new());
         let filter = no_filter();
 
-        let page2 = search(&source, &mut cache, "c:/a.log", request(&filter, 2, 2, Sort::Asc))
+        let page2 = search(&source, &cache, "c:/a.log", request(&filter, 2, 2, Sort::Asc))
             .await
             .unwrap()
             .page;
@@ -540,7 +617,7 @@ mod tests {
             vec![3, 4]
         );
 
-        let past = search(&source, &mut cache, "c:/a.log", request(&filter, 9, 2, Sort::Asc))
+        let past = search(&source, &cache, "c:/a.log", request(&filter, 9, 2, Sort::Asc))
             .await
             .unwrap()
             .page;
@@ -558,12 +635,12 @@ mod tests {
             log_line(5, "INFO", "e"),
         ];
         let source = MemoryFile::new(&file_bytes(&lines));
-        let mut cache = ParseCache::new();
+        let cache = Mutex::new(ParseCache::new());
         let filter = level_filter(Level::Error);
         let mut req = request(&filter, 1, 10, Sort::Desc);
         req.context = 1;
 
-        let outcome = search(&source, &mut cache, "c:/a.log", req).await.unwrap();
+        let outcome = search(&source, &cache, "c:/a.log", req).await.unwrap();
         assert_eq!(outcome.page.total, 2);
         let nos: Vec<usize> = outcome.page.entries.iter().map(|entry| entry.no).collect();
         assert_eq!(nos, vec![5, 4, 3, 2, 1]);
@@ -587,7 +664,7 @@ mod tests {
             log_line(3, "INFO", "disk io done"),
         ];
         let source = MemoryFile::new(&file_bytes(&lines));
-        let mut cache = ParseCache::new();
+        let cache = Mutex::new(ParseCache::new());
 
         let and = FilterSet::compile(
             Join::And,
@@ -600,14 +677,14 @@ mod tests {
         )
         .unwrap();
 
-        let and_total = search(&source, &mut cache, "c:/a.log", request(&and, 1, 10, Sort::Asc))
+        let and_total = search(&source, &cache, "c:/a.log", request(&and, 1, 10, Sort::Asc))
             .await
             .unwrap()
             .page
             .total;
         assert_eq!(and_total, 1);
 
-        let or_total = search(&source, &mut cache, "c:/a.log", request(&or, 1, 10, Sort::Asc))
+        let or_total = search(&source, &cache, "c:/a.log", request(&or, 1, 10, Sort::Asc))
             .await
             .unwrap()
             .page
@@ -619,40 +696,40 @@ mod tests {
     async fn search_serves_a_hot_file_from_the_cache_without_rereading() {
         let lines: Vec<String> = (1..=3).map(|day| log_line(day, "INFO", "m")).collect();
         let source = MemoryFile::new(&file_bytes(&lines));
-        let mut cache = ParseCache::new();
+        let cache = Mutex::new(ParseCache::new());
         let filter = no_filter();
 
-        search(&source, &mut cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
+        search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
             .await
             .unwrap();
         let reads_after_first = source.reads();
         assert!(reads_after_first > 0);
 
         let error_filter = level_filter(Level::Error);
-        let second = search(&source, &mut cache, "c:/a.log", request(&error_filter, 2, 1, Sort::Asc))
+        let second = search(&source, &cache, "c:/a.log", request(&error_filter, 2, 1, Sort::Asc))
             .await
             .unwrap();
         assert_eq!(source.reads(), reads_after_first);
         assert_eq!(second.page.total, 0, "level filter sees no INFO entries");
-        assert_eq!(cache.len(), 1);
+        assert_eq!(cache.lock().expect("parse cache").len(), 1);
     }
 
     #[tokio::test]
     async fn search_reparses_when_the_cache_declines_an_oversized_file() {
         let lines: Vec<String> = (1..=3).map(|day| log_line(day, "INFO", "m")).collect();
         let source = MemoryFile::new(&file_bytes(&lines));
-        let mut cache = ParseCache::with_bounds(4, 10);
+        let cache = Mutex::new(ParseCache::with_bounds(4, 10));
         let filter = no_filter();
 
-        search(&source, &mut cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
+        search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
             .await
             .unwrap();
         let reads_after_first = source.reads();
-        search(&source, &mut cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
+        search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
             .await
             .unwrap();
         assert!(source.reads() > reads_after_first);
-        assert_eq!(cache.len(), 0);
+        assert_eq!(cache.lock().expect("parse cache").len(), 0);
     }
 
     #[test]
@@ -695,10 +772,10 @@ mod tests {
             log_line(2, "ERROR", "payload again"),
         ];
         let source = MemoryFile::new(&file_bytes(&lines));
-        let mut cache = ParseCache::new();
+        let cache = Mutex::new(ParseCache::new());
         let filter = no_filter();
 
-        let page = search(&source, &mut cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
+        let page = search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
             .await
             .unwrap()
             .page;
@@ -720,8 +797,8 @@ mod tests {
         assert_eq!(entry["ts"], "2026-01-01 12:00:01");
 
         let plain = MemoryFile::new(b"bare line without a timestamp\n");
-        let mut plain_cache = ParseCache::new();
-        let plain_page = search(&plain, &mut plain_cache, "c:/b.log", request(&filter, 1, 10, Sort::Asc))
+        let plain_cache = Mutex::new(ParseCache::new());
+        let plain_page = search(&plain, &plain_cache, "c:/b.log", request(&filter, 1, 10, Sort::Asc))
             .await
             .unwrap()
             .page;
@@ -745,10 +822,10 @@ mod tests {
             log_line(2, "INFO", "fine"),
         ];
         let source = MemoryFile::new(&file_bytes(&lines));
-        let mut cache = ParseCache::new();
+        let cache = Mutex::new(ParseCache::new());
         let filter = level_filter(Level::Error);
 
-        let page = search(&source, &mut cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
+        let page = search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
             .await
             .unwrap()
             .page;
@@ -766,10 +843,10 @@ mod tests {
             r#"{"ts":"2026-01-01T00:00:01Z","level":"INFO","message":"m2"}"#.to_string(),
         ];
         let source = MemoryFile::new(&file_bytes(&json_lines));
-        let mut cache = ParseCache::new();
+        let cache = Mutex::new(ParseCache::new());
         let filter = no_filter();
 
-        let auto = search(&source, &mut cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
+        let auto = search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
             .await
             .unwrap();
         assert_eq!(auto.parser, ParserKind::JsonLines);
@@ -777,16 +854,62 @@ mod tests {
 
         let mut forced = request(&filter, 1, 10, Sort::Asc);
         forced.forced = Some(Parser::PlainText);
-        let plain = search(&source, &mut cache, "c:/a.log", forced).await.unwrap();
+        let plain = search(&source, &cache, "c:/a.log", forced).await.unwrap();
         assert_eq!(plain.parser, ParserKind::PlainText);
         // Plain entries carry no structured level, so the level filter sees
         // nothing: the override really did bypass the JSON parser.
         let level = level_filter(Level::Error);
         let mut forced_level = request(&level, 1, 10, Sort::Asc);
         forced_level.forced = Some(Parser::PlainText);
-        let filtered = search(&source, &mut cache, "c:/a.log", forced_level).await.unwrap();
+        let filtered = search(&source, &cache, "c:/a.log", forced_level).await.unwrap();
         assert_eq!(filtered.parser, ParserKind::PlainText);
         assert_eq!(filtered.page.total, 0);
+    }
+
+    #[tokio::test]
+    async fn open_reports_parser_and_counts_then_feeds_search_from_the_cache() {
+        let lines = vec![
+            log_line(1, "ERROR", "boom"),
+            "\tat com.x.Main.run(Main.java:42)".to_string(),
+            log_line(2, "INFO", "fine"),
+        ];
+        let source = MemoryFile::new(&file_bytes(&lines));
+        let cache = Mutex::new(ParseCache::new());
+
+        let summary = open(&source, &cache, "c:/a.log", None, None).await.unwrap();
+        assert_eq!(summary.parser, ParserKind::Log4j);
+        assert_eq!(summary.entries, 2);
+        assert_eq!(summary.continuation_lines, 1);
+
+        // The open parse is shared: a following search of the same file hits
+        // the cache and reads no new bytes.
+        let reads_after_open = source.reads();
+        let filter = no_filter();
+        let page = search(&source, &cache, "c:/a.log", request(&filter, 1, 10, Sort::Asc))
+            .await
+            .unwrap()
+            .page;
+        assert_eq!(page.total, 2);
+        assert_eq!(source.reads(), reads_after_open);
+    }
+
+    #[tokio::test]
+    async fn resolve_parser_uses_the_forced_parser_without_a_head_read() {
+        let json_lines = vec![
+            r#"{"ts":"2026-01-01T00:00:00Z","level":"ERROR","message":"m1"}"#.to_string(),
+            r#"{"ts":"2026-01-01T00:00:01Z","level":"INFO","message":"m2"}"#.to_string(),
+        ];
+        let source = MemoryFile::new(&file_bytes(&json_lines));
+
+        let forced = resolve_parser(&source, Some(Parser::PlainText), None)
+            .await
+            .unwrap();
+        assert_eq!(forced.kind(), ParserKind::PlainText);
+        assert_eq!(source.reads(), 0, "a forced parser needs no sample");
+
+        let detected = resolve_parser(&source, None, None).await.unwrap();
+        assert_eq!(detected.kind(), ParserKind::JsonLines);
+        assert!(source.reads() > 0);
     }
 
     fn plain_export_request<'a>(

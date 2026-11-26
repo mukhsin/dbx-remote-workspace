@@ -1,6 +1,8 @@
-// Log explorer modules. path, the filter/time/entry model, the parser, and
-// the incremental reader/tail engine arrive before the RPC surface that
-// consumes them, so dead-code warnings are expected until those land.
+// Log explorer modules. The M4 dispatch arms in main.rs (logs/open, read,
+// search, tail/start, tail/stop, export) consume the parser, reader, tail
+// engine, and search orchestration; reader::read_slice stays ahead of its
+// caller (framed-line paging for the UI lane), so dead-code allowances
+// remain where an engine helper has no in-crate call site yet.
 #![allow(dead_code)]
 
 pub(crate) mod entry;

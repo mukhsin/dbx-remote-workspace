@@ -6,8 +6,8 @@
 // line from stalling the reader (the reference backtracked the whole chunk
 // and never advanced), the EOF flag comes from a one-byte read probe, and
 // decoding is lossy so a bad byte never drops a line (FR-4.14). The
-// logs/read dispatch calls this later in M4; until then it is intentionally
-// uncalled.
+// logs/read dispatch consumes read_chunk (raw bounded bytes); read_slice
+// stays for a framed-line paging consumer, so its allowance remains.
 #![allow(dead_code)]
 
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};

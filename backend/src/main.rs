@@ -15,7 +15,7 @@ mod ssh;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine as _;
@@ -26,23 +26,37 @@ use dbx_plugin_sdk::{
 use serde_json::{json, Value};
 use tokio::runtime::Runtime;
 
+use crate::logs::entry::Level;
+use crate::logs::filter::{Condition, FilterSet, Join};
+use crate::logs::parser::{CustomParser, Parser};
+use crate::logs::reader;
+use crate::logs::search::{
+    self, ExportCursor, ExportRequest, ParseCache, RemoteFile, SearchRequest, Sort,
+};
+use crate::logs::tail::{self, TailRegistry, TailRequest};
+use crate::logs::time::parse_time;
 use crate::model::ConnectionProfile;
+use crate::security::path_validation::normalize_remote_path;
 use crate::sessions::lifecycle;
 use crate::sessions::manager::SessionManager;
 use crate::sftp::{SftpClient, TransferEngine, TransferEvents};
 
 /// M1 dispatch: one arm per RPC method. The manifest declares the
-/// connection provider's capabilities test/connect/disconnect, and the
-/// workbench drives the live session through ssh/connect, ssh/disconnect,
-/// ssh/status (REQUIREMENTS.md section 6.1); every unknown method falls
-/// through to method_not_found so the manifest and the dispatch can never
-/// drift silently. M2 adds the sftp/* file-manager surface (REQUIREMENTS.md
-/// section 9) and its chunked transfer lanes.
+/// connection provider's capabilities test/connect/disconnect and the
+/// workbench "Files, Logs, and Editor tabs"; the dispatch drives the live
+/// session through ssh/connect, ssh/disconnect, ssh/status (REQUIREMENTS.md
+/// section 6), the M2 sftp/* file-manager surface and its chunked transfer
+/// lanes, and the M4 log explorer: logs/open, logs/read, logs/search,
+/// logs/tail/start, logs/tail/stop, logs/export (REQUIREMENTS.md section 6,
+/// with export recorded there as a new method beyond the section 6 list).
+/// Every unknown method falls through to method_not_found so the manifest
+/// and the dispatch can never drift silently.
 struct Plugin {
     runtime: Runtime,
     sessions: Arc<SessionManager>,
-    /// SFTP session cache shared by the sftp/* methods and the transfer
-    /// engine, so a connection holds one SFTP channel, not parallel ones.
+    /// SFTP session cache shared by the sftp/* methods, the logs/* engines,
+    /// and the transfer engine, so a connection holds one SFTP channel, not
+    /// parallel ones.
     sftp: Arc<SftpClient>,
     /// Spool/meta directory of the transfer engine under the data dir.
     transfer_dir: PathBuf,
@@ -50,6 +64,12 @@ struct Plugin {
     /// the engine (which owns its event sink for background tasks) is
     /// constructed from the first request's emitter clone.
     engine_once: OnceLock<Arc<TransferEngine>>,
+    /// Live tail streams keyed by streamId; ssh/connection disconnect stops
+    /// a whole connection through the `{connectionId}:` prefix cascade.
+    tails: Arc<TailRegistry>,
+    /// Bounded parsed-file cache shared by logs/open and logs/search so one
+    /// file parses once across both methods (NFR-2.7).
+    logs_cache: Arc<Mutex<ParseCache>>,
 }
 
 impl Plugin {
@@ -64,6 +84,8 @@ impl Plugin {
             sftp: Arc::new(SftpClient::new()),
             transfer_dir: data_dir.join("transfers"),
             engine_once: OnceLock::new(),
+            tails: Arc::new(TailRegistry::new()),
+            logs_cache: Arc::new(Mutex::new(ParseCache::new())),
         })
     }
 
@@ -115,6 +137,9 @@ impl Plugin {
                     .and_then(|value| value.get("id"))
                     .and_then(Value::as_str)
                     .ok_or_else(|| PluginError::new(-32602, "Missing connection id"))?;
+                // Decision 10: a connection's tail streams die with it,
+                // before the transport can strand their polls.
+                self.tails.stop_prefix(connection_id);
                 self.runtime
                     .block_on(self.sessions.drop_connection(connection_id))
                     .map_err(to_plugin_error)?;
@@ -132,6 +157,8 @@ impl Plugin {
             }
             "ssh/disconnect" => {
                 let connection_id = required_string(&params, "connectionId")?;
+                // Stop the streams before the transport vanishes under them.
+                self.tails.stop_prefix(&connection_id);
                 let result = self
                     .runtime
                     .block_on(self.sessions.disconnect(&connection_id));
@@ -306,6 +333,195 @@ impl Plugin {
                     .transfer_status(&task_id)
                     .map_err(to_plugin_error)
             }
+            // M4 log explorer surface (PLAN_M4.md U6). Every `file` is an
+            // absolute remote path normalized at the boundary (decision 1);
+            // open and search share the parse cache so one file parses once
+            // across both methods; tail payload rides the binary channel
+            // logs/tail/<streamId> with control events on logs/tail/event
+            // (decision 6); export continues from the caller-echoed cursor
+            // (decision 8).
+            "logs/open" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let file = log_file(&params)?;
+                let (forced, custom) = log_parser(&params)?;
+                let summary = self.runtime.block_on(async {
+                    let lease = self
+                        .sftp
+                        .session(&self.sessions, &connection_id)
+                        .await
+                        .map_err(to_plugin_error)?;
+                    let source = RemoteFile {
+                        lease: &lease,
+                        path: &file,
+                    };
+                    search::open(&source, &self.logs_cache, &file, forced, custom.as_ref())
+                        .await
+                        .map_err(to_plugin_error)
+                })?;
+                Ok(json!({
+                    "parser": summary.parser.as_str(),
+                    "entries": summary.entries,
+                    "continuationLines": summary.continuation_lines,
+                }))
+            }
+            "logs/read" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let file = log_file(&params)?;
+                let offset = optional_u64(&params, "offset", 0);
+                let max_bytes = read_max_bytes(&params);
+                let (data, at_eof, file_size) = self.runtime.block_on(async {
+                    let lease = self
+                        .sftp
+                        .session(&self.sessions, &connection_id)
+                        .await
+                        .map_err(to_plugin_error)?;
+                    // REQUIREMENTS section 6 pins fileSize in the read
+                    // response, so the driver can check a chunk union
+                    // against the file without a separate stat.
+                    let file_size = tail::stat_identity(&lease, &file)
+                        .await
+                        .map_err(to_plugin_error)?
+                        .size;
+                    let (data, at_eof) = reader::read_chunk(&lease, &file, offset, max_bytes)
+                        .await
+                        .map_err(to_plugin_error)?;
+                    Ok((data, at_eof, file_size))
+                })?;
+                let next_offset = offset + data.len() as u64;
+                Ok(json!({
+                    "dataBase64": BASE64_STANDARD.encode(data),
+                    "nextOffset": next_offset,
+                    "fileSize": file_size,
+                    "truncated": !at_eof,
+                }))
+            }
+            "logs/search" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let file = log_file(&params)?;
+                let (forced, custom) = log_parser(&params)?;
+                let filter = log_filter(&params)?;
+                let page = optional_u64(&params, "page", 1) as usize;
+                let page_size =
+                    optional_u64(&params, "pageSize", crate::logs::DEFAULT_PAGE_SIZE as u64) as usize;
+                let sort = log_sort(&params)?;
+                let context = optional_u64(&params, "context", 0) as usize;
+                let outcome = self.runtime.block_on(async {
+                    let lease = self
+                        .sftp
+                        .session(&self.sessions, &connection_id)
+                        .await
+                        .map_err(to_plugin_error)?;
+                    let source = RemoteFile {
+                        lease: &lease,
+                        path: &file,
+                    };
+                    search::search(
+                        &source,
+                        &self.logs_cache,
+                        &file,
+                        SearchRequest {
+                            forced,
+                            custom: custom.as_ref(),
+                            filter: &filter,
+                            page,
+                            page_size,
+                            sort,
+                            context,
+                        },
+                    )
+                    .await
+                    .map_err(to_plugin_error)
+                })?;
+                let mut page = serde_json::to_value(outcome.page)
+                    .map_err(|error| PluginError::new(-32603, error.to_string()))?;
+                page["parser"] = json!(outcome.parser.as_str());
+                Ok(page)
+            }
+            "logs/tail/start" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let file = log_file(&params)?;
+                let last_n = params
+                    .get("lastN")
+                    .and_then(Value::as_u64)
+                    .map(|value| value as usize);
+                // Fail a dead connection or a missing file here with typed
+                // errors instead of handing back a streamId that dies on its
+                // first poll; the engine's error event stays for mid-stream
+                // races (E2E S27 wants a clean synchronous failure).
+                self.runtime
+                    .block_on(async {
+                        let lease = self
+                            .sftp
+                            .session(&self.sessions, &connection_id)
+                            .await
+                            .map_err(to_plugin_error)?;
+                        tail::stat_identity(&lease, &file)
+                            .await
+                            .map_err(to_plugin_error)
+                            .map(|_| ())
+                    })?;
+                let stream_id = tail_stream_id(&connection_id, &file);
+                let stop = self.tails.register(&stream_id);
+                self.runtime.spawn(tail::run_tail(
+                    Arc::clone(&self.sftp),
+                    Arc::clone(&self.sessions),
+                    emitter.clone(),
+                    TailRequest::new(stream_id.clone(), file, last_n),
+                    stop,
+                ));
+                Ok(json!({ "streamId": stream_id }))
+            }
+            "logs/tail/stop" => {
+                let stream_id = required_string(&params, "streamId")?;
+                if !self.tails.stop(&stream_id) {
+                    return Err(PluginError::new(
+                        -32000,
+                        format!("Tail stream was not found: {stream_id}"),
+                    ));
+                }
+                Ok(json!({ "success": true }))
+            }
+            "logs/export" => {
+                let connection_id = required_string(&params, "connectionId")?;
+                let file = log_file(&params)?;
+                let (forced, custom) = log_parser(&params)?;
+                let filter = log_filter(&params)?;
+                let cursor = params.get("cursor").unwrap_or(&Value::Null);
+                let cursor = ExportCursor {
+                    line: optional_u64(cursor, "line", 0),
+                    offset: optional_u64(cursor, "offset", 0),
+                };
+                let chunk = self.runtime.block_on(async {
+                    let lease = self
+                        .sftp
+                        .session(&self.sessions, &connection_id)
+                        .await
+                        .map_err(to_plugin_error)?;
+                    let source = RemoteFile {
+                        lease: &lease,
+                        path: &file,
+                    };
+                    let parser = search::resolve_parser(&source, forced, custom.as_ref())
+                        .await
+                        .map_err(to_plugin_error)?;
+                    search::export_chunk(
+                        &source,
+                        ExportRequest {
+                            parser: &parser,
+                            filter: &filter,
+                            cursor,
+                        },
+                    )
+                    .await
+                    .map_err(to_plugin_error)
+                })?;
+                Ok(json!({
+                    "lines": chunk.lines,
+                    "nextLine": chunk.next_line,
+                    "nextOffset": chunk.next_offset,
+                    "eof": chunk.eof,
+                }))
+            }
             _ => Err(PluginError::method_not_found(method)),
         }
     }
@@ -342,6 +558,23 @@ impl PluginHandler for Plugin {
             }
             return Ok(());
         }
+        if let Some(stream_id) = channel.strip_prefix(tail::TAIL_CHANNEL_PREFIX) {
+            // Tail channels are sidecar-to-UI only (decision 6): the frames
+            // an inbound message would carry are a UI-side protocol error,
+            // answered on the event lane the stream already uses.
+            let _ = emitter.event(
+                tail::TAIL_EVENT_METHOD,
+                json!({
+                    "streamId": stream_id,
+                    "type": "error",
+                    "message": "logs/tail channels are sidecar-to-UI; inbound frames are rejected",
+                }),
+            );
+            return Err(PluginError::new(
+                -32601,
+                format!("logs/tail channels do not accept inbound frames: {channel}"),
+            ));
+        }
         Err(PluginError::new(
             -32601,
             format!("Unknown binary channel: {channel}"),
@@ -367,9 +600,9 @@ fn optional_u64(params: &Value, key: &str, default: u64) -> u64 {
     params.get(key).and_then(Value::as_u64).unwrap_or(default)
 }
 
-/// `sftp/read`'s inline byte budget: default 256 KiB, clamped to
-/// [1, 1 MiB] (the reference's `bounded_bytes`, main.rs:2971). Bigger
-/// reads belong to the chunked download lane.
+/// `sftp/read` and `logs/read`'s inline byte budget: default 256 KiB,
+/// clamped to [1, 1 MiB] (the reference's `bounded_bytes`, main.rs:2971).
+/// Bigger reads belong to the chunked download lane.
 fn read_max_bytes(params: &Value) -> usize {
     params
         .get("maxBytes")
@@ -377,6 +610,124 @@ fn read_max_bytes(params: &Value) -> usize {
         .map(|value| value as usize)
         .unwrap_or(256 * 1024)
         .clamp(1, 1024 * 1024)
+}
+
+/// The logs methods' `file` param, validated and normalized at the RPC
+/// boundary (PLAN_M4 decision 1: absolute remote paths only).
+fn log_file(params: &Value) -> Result<String, PluginError> {
+    let raw = required_string(params, "file")?;
+    normalize_remote_path(&raw).map_err(|message| PluginError::new(-32602, message))
+}
+
+/// The logs methods' `parser` override plus the optional custom-parser
+/// chain: an absent `parser` means auto-detect (which picks up
+/// `customPattern` when present, FR-4.17), "custom" runs the custom parser
+/// alone and requires `customPattern`.
+fn log_parser(params: &Value) -> Result<(Option<Parser>, Option<CustomParser>), PluginError> {
+    let custom = params
+        .get("customPattern")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|pattern| !pattern.is_empty())
+        .map(|pattern| {
+            CustomParser::new(pattern).map_err(|message| PluginError::new(-32602, message))
+        })
+        .transpose()?;
+    let forced = match params.get("parser").and_then(Value::as_str) {
+        None | Some("") => None,
+        Some("log4j") => Some(Parser::Log4j),
+        Some("json") => Some(Parser::JsonLines),
+        Some("plain") => Some(Parser::PlainText),
+        Some("custom") => {
+            let custom = custom.clone().ok_or_else(|| {
+                PluginError::new(-32602, "parser \"custom\" requires customPattern")
+            })?;
+            Some(Parser::Custom(custom))
+        }
+        Some(other) => {
+            return Err(PluginError::new(
+                -32602,
+                format!("Unknown parser: {other}"),
+            ))
+        }
+    };
+    Ok((forced, custom))
+}
+
+/// One trimmed, non-blank string field of the filter object.
+fn filter_text(filter: &Value, key: &str) -> Option<String> {
+    filter
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+/// The search/export `filter` object: keyword (multi-word AND), regex,
+/// structured level, tz-aware time bounds, joined AND/OR (FR-4.6). Invalid
+/// regexes and times are clean parse errors (E2E S27), raised before any
+/// SSH work.
+fn log_filter(params: &Value) -> Result<FilterSet, PluginError> {
+    let filter = params.get("filter").unwrap_or(&Value::Null);
+    let join = match filter.get("join").and_then(Value::as_str) {
+        None | Some("") | Some("and") => Join::And,
+        Some("or") => Join::Or,
+        Some(other) => {
+            return Err(PluginError::new(
+                -32602,
+                format!("Unknown filter join: {other}"),
+            ))
+        }
+    };
+    let mut conditions = Vec::new();
+    if let Some(keyword) = filter_text(filter, "keyword") {
+        conditions.push(Condition::Keyword(keyword));
+    }
+    if let Some(regex) = filter_text(filter, "regex") {
+        conditions.push(Condition::Regex(regex));
+    }
+    if let Some(level) = filter_text(filter, "level") {
+        let level = Level::from_token(&level)
+            .ok_or_else(|| PluginError::new(-32602, format!("Unknown log level: {level}")))?;
+        conditions.push(Condition::Level(level));
+    }
+    for (key, build) in [
+        (
+            "timeFrom",
+            Condition::TimeFrom as fn(crate::logs::time::TimeKey) -> Condition,
+        ),
+        (
+            "timeTo",
+            Condition::TimeTo as fn(crate::logs::time::TimeKey) -> Condition,
+        ),
+    ] {
+        if let Some(text) = filter_text(filter, key) {
+            let time = parse_time(&text)
+                .ok_or_else(|| PluginError::new(-32602, format!("Unparsable filter {key}: {text}")))?;
+            conditions.push(build(time));
+        }
+    }
+    // Regex compile errors surface here as clean -32602s.
+    FilterSet::compile(join, conditions).map_err(|message| PluginError::new(-32602, message))
+}
+
+fn log_sort(params: &Value) -> Result<Sort, PluginError> {
+    match params.get("sort").and_then(Value::as_str) {
+        None | Some("") | Some("asc") => Ok(Sort::Asc),
+        Some("desc") => Ok(Sort::Desc),
+        Some(other) => Err(PluginError::new(-32602, format!("Unknown sort: {other}"))),
+    }
+}
+
+/// Decision 10 stream id: `{connectionId}:{file}:{millis}`, so the stop
+/// cascade can drop a whole connection by its `{connectionId}:` prefix.
+fn tail_stream_id(connection_id: &str, file: &str) -> String {
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis())
+        .unwrap_or(0);
+    format!("{connection_id}:{file}:{millis}")
 }
 
 /// Pure resolver for the plugin data directory so the fallback order is unit
@@ -636,6 +987,181 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.code, -32602);
         assert!(error.message.contains("size"));
+
+        // M4 logs arms are ordinary methods: unknown names stay -32601 and
+        // param problems are -32602 before any SSH work.
+        let error = plugin
+            .dispatch("logs/browse", json!({}), &emitter)
+            .unwrap_err();
+        assert_eq!(error.code, -32601);
+        assert!(error.message.contains("logs/browse"));
+        let error = plugin
+            .dispatch("logs/read", json!({ "connectionId": "c" }), &emitter)
+            .unwrap_err();
+        assert_eq!(error.code, -32602);
+        assert!(error.message.contains("file"));
+        let error = plugin
+            .dispatch(
+                "logs/open",
+                json!({ "connectionId": "c", "file": "../etc/passwd" }),
+                &emitter,
+            )
+            .unwrap_err();
+        assert_eq!(error.code, -32602);
+        assert!(error.message.contains(".."));
+    }
+
+    #[test]
+    fn logs_filter_and_parser_params_are_validated_before_any_ssh() {
+        let plugin = test_plugin();
+        let (emitter, _) = test_emitter();
+        let base = json!({ "connectionId": "c", "file": "/tmp/a.log" });
+
+        let rejects = [
+            (
+                json!({ "filter": { "regex": "(" } }),
+                "invalid regular expression",
+            ),
+            (json!({ "filter": { "level": "ERR" } }), "Unknown log level: ERR"),
+            (json!({ "filter": { "join": "xor" } }), "Unknown filter join: xor"),
+            (
+                json!({ "filter": { "timeFrom": "yesterday" } }),
+                "Unparsable filter timeFrom",
+            ),
+            (json!({ "parser": "csv" }), "Unknown parser: csv"),
+            (json!({ "parser": "custom" }), "requires customPattern"),
+            (json!({ "customPattern": "(" }), "invalid regular expression"),
+            (json!({ "sort": "sideways" }), "Unknown sort: sideways"),
+        ];
+        for (extra, expected) in rejects {
+            let mut params = base.clone();
+            params
+                .as_object_mut()
+                .expect("object")
+                .extend(extra.as_object().expect("object").clone());
+            let error = plugin
+                .dispatch("logs/search", params, &emitter)
+                .unwrap_err();
+            assert_eq!(error.code, -32602, "{expected}: {}", error.message);
+            assert!(error.message.contains(expected), "{expected}: {}", error.message);
+        }
+    }
+
+    #[test]
+    fn logs_arms_fail_cleanly_on_an_unknown_connection() {
+        let plugin = test_plugin();
+        let (emitter, _) = test_emitter();
+        for method in ["logs/open", "logs/read", "logs/search", "logs/export"] {
+            let error = plugin
+                .dispatch(
+                    method,
+                    json!({ "connectionId": "ghost", "file": "/tmp/a.log" }),
+                    &emitter,
+                )
+                .unwrap_err();
+            assert!(
+                error.message.contains("No active SSH session"),
+                "{method}: {}",
+                error.message
+            );
+        }
+        // tail/start answers the same way instead of returning a streamId
+        // whose task dies on its first poll (E2E S27).
+        let error = plugin
+            .dispatch(
+                "logs/tail/start",
+                json!({ "connectionId": "ghost", "file": "/tmp/a.log" }),
+                &emitter,
+            )
+            .unwrap_err();
+        assert!(error.message.contains("No active SSH session"));
+        assert_eq!(plugin.tails.len(), 0, "nothing registered for a failed start");
+    }
+
+    #[test]
+    fn tail_stop_on_an_unknown_stream_is_a_clean_error() {
+        let plugin = test_plugin();
+        let (emitter, _) = test_emitter();
+        let error = plugin
+            .dispatch("logs/tail/stop", json!({ "streamId": "conn:/a.log:1" }), &emitter)
+            .unwrap_err();
+        assert!(error.message.contains("Tail stream was not found"));
+    }
+
+    #[test]
+    fn tail_stream_ids_carry_connection_file_and_millis() {
+        let id = tail_stream_id("conn-1", "/tmp/a.log");
+        let parts: Vec<&str> = id.split(':').collect();
+        assert_eq!(parts[0], "conn-1");
+        assert_eq!(parts[1], "/tmp/a.log");
+        assert!(parts[2].parse::<u64>().is_ok(), "millis suffix: {id}");
+        // The stop cascade keys on the connection prefix (decision 10).
+        assert!(id.starts_with("conn-1:"));
+    }
+
+    #[test]
+    fn disconnect_stops_the_registered_tail_streams() {
+        let plugin = test_plugin();
+        let (emitter, _) = test_emitter();
+        let _ = plugin.tails.register("conn-1:/a.log:11");
+        let _ = plugin.tails.register("conn-1:/b.log:12");
+        let _ = plugin.tails.register("conn-2:/a.log:13");
+        plugin
+            .dispatch(
+                "connection/connect",
+                json!({
+                    "connection": {
+                        "id": "conn-1",
+                        "host": "127.0.0.1",
+                        "port": 22,
+                        "username": "ops",
+                        "external_config": { "auth_method": "password" },
+                        "connection_secrets": { "password": "secret" },
+                    }
+                }),
+                &emitter,
+            )
+            .expect("connect must register the profile");
+        plugin
+            .dispatch(
+                "connection/disconnect",
+                json!({ "connection": { "id": "conn-1" } }),
+                &emitter,
+            )
+            .expect("disconnect");
+        assert_eq!(plugin.tails.len(), 1, "conn-1 streams stopped, conn-2 untouched");
+
+        // ssh/disconnect stops the streams even when the session itself is
+        // already gone; the cascade runs before the manager can fail.
+        let _ = plugin.tails.register("conn-9:/a.log:99");
+        let _ = plugin.dispatch(
+            "ssh/disconnect",
+            json!({ "connectionId": "conn-9" }),
+            &emitter,
+        );
+        assert!(
+            !plugin.tails.stop("conn-9:/a.log:99"),
+            "conn-9's stream was already stopped by the cascade"
+        );
+    }
+
+    #[test]
+    fn inbound_frame_on_a_tail_channel_mirrors_an_error_event() {
+        let plugin = test_plugin();
+        let (emitter, sink) = test_emitter();
+        let error = plugin
+            .handle_binary("logs/tail/conn-1:/tmp/a.log:5", vec![0u8; 10], &emitter)
+            .unwrap_err();
+        assert_eq!(error.code, -32601);
+        assert!(error.message.contains("do not accept inbound frames"));
+        let bytes = sink.lock().expect("sink").clone();
+        // Framed transport prefixes every JSON frame with kind + length
+        // bytes, so decode lossily and assert on the payload text.
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(
+            text.contains("logs/tail/event") && text.contains("conn-1:/tmp/a.log:5"),
+            "the workbench learns of the protocol error immediately: {text}"
+        );
     }
 
     #[test]
@@ -680,6 +1206,8 @@ mod tests {
             sftp: Arc::new(SftpClient::new()),
             transfer_dir: store.path().join("transfers"),
             engine_once: OnceLock::new(),
+            tails: Arc::new(TailRegistry::new()),
+            logs_cache: Arc::new(Mutex::new(ParseCache::new())),
         }
     }
 
@@ -750,5 +1278,129 @@ mod tests {
             text.contains("sftp/upload/error") && text.contains("no-such-task"),
             "the workbench learns of the failure immediately: {text}"
         );
+    }
+
+    /// A plugin bound to the live container env, its own SFTP cache so the
+    /// env's own client stays free for setup and cleanup.
+    fn plugin_with(sessions: Arc<SessionManager>) -> Plugin {
+        let store = tempfile::tempdir().expect("temp store");
+        Plugin {
+            runtime: Runtime::new().unwrap(),
+            sessions,
+            sftp: Arc::new(SftpClient::new()),
+            transfer_dir: store.path().join("transfers"),
+            engine_once: OnceLock::new(),
+            tails: Arc::new(TailRegistry::new()),
+            logs_cache: Arc::new(Mutex::new(ParseCache::new())),
+        }
+    }
+
+    // `#[ignore]` integration test against the live M2 SSH test container
+    // (docs/E2E_M2.md environment step). Run with `cargo test -- --ignored`
+    // from `backend/` while the container is up. It drives the M4 dispatch
+    // arms end to end over one seeded file: open auto-detect counts, bounded
+    // read paging, the search envelope, and one export chunk — the same wire
+    // the E2E driver (docs/E2E_M4.md) runs against the real samples. Sync on
+    // purpose: dispatch block_ons the plugin's own runtime, so the container
+    // helpers run on an explicit outer runtime and never wrap a dispatch.
+    #[test]
+    #[ignore]
+    fn logs_dispatch_open_read_search_export_roundtrip() {
+        use crate::sftp::container_env::{
+            cleanup, env_with_key, mkdirs, unique_work_root, CONNECTION_ID,
+        };
+
+        let runtime = Runtime::new().expect("test runtime");
+        let env = runtime.block_on(env_with_key()).expect("container env");
+        let plugin = plugin_with(Arc::clone(&env.sessions));
+        let (emitter, _sink) = test_emitter();
+        let root = unique_work_root("u6");
+        runtime
+            .block_on(mkdirs(&env, &root))
+            .expect("work root");
+        let file = format!("{root}/host.log");
+        let body = "2026-01-01 12:00:00,000 ERROR com.x.A - boom\n\tat com.x.A.run(A.java:1)\n\
+                    2026-01-01 12:00:01,000 INFO com.x.B - fine\n";
+        runtime
+            .block_on(env.client.write(&env.sessions, CONNECTION_ID, &file, body.as_bytes()))
+            .expect("seed log");
+
+        let opened = plugin
+            .dispatch(
+                "logs/open",
+                json!({ "connectionId": CONNECTION_ID, "file": file }),
+                &emitter,
+            )
+            .expect("open");
+        assert_eq!(opened["parser"], "log4j");
+        assert_eq!(opened["entries"], 2);
+        assert_eq!(opened["continuationLines"], 1);
+
+        let read = plugin
+            .dispatch(
+                "logs/read",
+                json!({ "connectionId": CONNECTION_ID, "file": file, "offset": 0, "maxBytes": 16 }),
+                &emitter,
+            )
+            .expect("read");
+        let data = BASE64_STANDARD
+            .decode(read["dataBase64"].as_str().expect("base64"))
+            .expect("decode");
+        assert_eq!(data, &body.as_bytes()[..16], "read is bounded by maxBytes");
+        assert_eq!(read["nextOffset"], 16);
+        assert_eq!(read["truncated"], true);
+        assert_eq!(read["fileSize"], body.len() as u64, "read carries the file size");
+
+        let found = plugin
+            .dispatch(
+                "logs/search",
+                json!({
+                    "connectionId": CONNECTION_ID,
+                    "file": file,
+                    "filter": { "level": "ERROR" },
+                    "page": 1,
+                    "pageSize": 10,
+                    "sort": "asc",
+                }),
+                &emitter,
+            )
+            .expect("search");
+        assert_eq!(found["parser"], "log4j", "search shares the open parse cache");
+        assert_eq!(found["total"], 1);
+        assert_eq!(found["page"], 1);
+        assert_eq!(found["pageSize"], 10);
+        assert_eq!(found["truncated"], false);
+        let entries = found["entries"].as_array().expect("entries");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0]["level"], "ERROR");
+        assert!(
+            entries[0]["raw"].as_str().expect("raw").contains("A.java:1"),
+            "the continuation rides its entry"
+        );
+
+        let exported = plugin
+            .dispatch(
+                "logs/export",
+                json!({
+                    "connectionId": CONNECTION_ID,
+                    "file": file,
+                    "filter": { "level": "ERROR" },
+                }),
+                &emitter,
+            )
+            .expect("export");
+        assert_eq!(exported["eof"], true);
+        let lines = exported["lines"].as_array().expect("lines");
+        assert_eq!(lines.len(), 2, "the ERROR entry rides with its continuation");
+        assert_eq!(exported["nextLine"], 2);
+
+        let missing_tail = plugin.dispatch(
+            "logs/tail/start",
+            json!({ "connectionId": CONNECTION_ID, "file": format!("{root}/no-such.log") }),
+            &emitter,
+        );
+        assert!(missing_tail.is_err(), "tail on a missing file fails the RPC itself");
+
+        runtime.block_on(cleanup(&env, &root));
     }
 }

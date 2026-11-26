@@ -366,7 +366,7 @@ pub(crate) async fn run_tail(
     }
 }
 
-async fn stat_identity(lease: &SessionLease, path: &str) -> Result<FileIdentity, String> {
+pub(crate) async fn stat_identity(lease: &SessionLease, path: &str) -> Result<FileIdentity, String> {
     let attributes = lease
         .sftp
         .lock()
