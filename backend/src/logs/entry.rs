@@ -80,13 +80,20 @@ pub(crate) struct Entry {
 }
 
 impl Entry {
-    pub(crate) fn matches_term(&self, term: &str) -> bool {
-        self.text.contains(term)
-            || self.fields.iter().any(|(key, value)| {
-                key.contains(term)
-                    || value.contains(term)
-                    || format!("{key}={value}").contains(term)
-            })
+    pub(crate) fn matches_term(&self, needle: &str) -> bool {
+        // Case-insensitive (owner decision 2026-11-27): a typed keyword must
+        // hit UPPER level tokens and lower-case class names alike. `needle`
+        // arrives pre-lowered (the compile pass lowers each term once); the
+        // entry lowercases its own text and fields per call.
+        let text = self.text.to_lowercase();
+        if text.contains(needle) {
+            return true;
+        }
+        self.fields.iter().any(|(key, value)| {
+            key.to_lowercase().contains(needle)
+                || value.to_lowercase().contains(needle)
+                || format!("{key}={value}").to_lowercase().contains(needle)
+        })
     }
 
     pub(crate) fn matches_regex(&self, regex: &Regex) -> bool {

@@ -105,7 +105,11 @@ export function createMockLogs() {
     const results: boolean[] = [];
     const keyword = typeof filter.keyword === "string" ? filter.keyword.trim() : "";
     if (keyword !== "") {
-      results.push(keyword.split(/\s+/).every((term) => entry.message.includes(term)));
+      // Case-insensitive, matching the sidecar's keyword semantics.
+      const message = entry.message.toLowerCase();
+      results.push(keyword
+        .split(/\s+/)
+        .every((term) => message.includes(term.toLowerCase())));
     }
     if (typeof filter.regex === "string" && filter.regex.trim() !== "") {
       results.push(new RegExp(filter.regex).test(entry.message));

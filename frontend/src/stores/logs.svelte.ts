@@ -13,7 +13,7 @@ import { decodeTailFrames } from "../services/logs/tailFrame";
 import { MAX_PAGE_SIZE } from "../services/logs/constants";
 import { clampPage, fromEnvelope, PAGE_SIZE_OPTIONS } from "../services/logs/pagination";
 import { buildWireFilter, conditionsFromInputs, EMPTY_FILTER_INPUTS, hasActiveInputs, type FilterInputs } from "../services/logs/filterBuilder";
-import { loadLogSettings, saveLogSettings } from "../services/logs/logSettings";
+import { loadLogSettings, saveLogSettings, RECENT_FILES_MAX } from "../services/logs/logSettings";
 import {
   logsExportChunk,
   logsOpen,
@@ -58,6 +58,9 @@ export const logsExplorer = $state({
   detailRaw: false,
   /** Bottom detail panel height in px; the top edge drags to resize (persisted). */
   detailHeight: 280,
+  /** Recently opened log paths, most recent first (persisted); drives the
+   * path autocomplete droplist. */
+  recentFiles: [] as string[],
 
   tailStatus: "idle" as TailStatus,
   tailCount: 0,
@@ -83,6 +86,14 @@ function target(): LogTarget {
   return { connectionId: connection.connectionId, file: logsExplorer.filePath };
 }
 
+/** Successful opens feed the autocomplete droplist: dedupe, newest first. */
+function rememberRecentFile(path: string): void {
+  if (path === "") return;
+  const next = [path, ...logsExplorer.recentFiles.filter((entry) => entry !== path)].slice(0, RECENT_FILES_MAX);
+  logsExplorer.recentFiles = next;
+  saveLogSettings({ recentFiles: next });
+}
+
 function fail(error: unknown): void {
   logsExplorer.error = error instanceof Error ? error.message : String(error);
 }
@@ -96,6 +107,7 @@ export function initExplorer(): Promise<void> {
       logsExplorer.parser = settings.parser;
       logsExplorer.customPattern = settings.customPattern;
       logsExplorer.detailHeight = settings.detailHeight;
+      logsExplorer.recentFiles = settings.recentFiles;
       logsExplorer.initialized = true;
     })
     .catch(() => {
@@ -150,6 +162,7 @@ export async function openLogFile(path?: string): Promise<void> {
     logsExplorer.detectedParser = summary.parser;
     logsExplorer.fileStats = { entries: summary.entries, continuationLines: summary.continuationLines };
     saveLogSettings({ parser: logsExplorer.parser, customPattern: logsExplorer.customPattern });
+    rememberRecentFile(logsExplorer.filePath.trim());
     logsExplorer.notice = "logs.notice.opened";
     logsExplorer.page = 1;
     await runSearch();

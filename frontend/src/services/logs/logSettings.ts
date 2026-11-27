@@ -15,6 +15,9 @@ export interface LogSettings {
   customPattern: string;
   /** Bottom detail panel height in px. */
   detailHeight: number;
+  /** Recently opened log paths (most recent first); drives the path
+   * autocomplete droplist. */
+  recentFiles: string[];
 }
 
 export const LOG_SETTINGS_DEFAULTS: LogSettings = {
@@ -23,11 +26,16 @@ export const LOG_SETTINGS_DEFAULTS: LogSettings = {
   parser: "auto",
   customPattern: "",
   detailHeight: 280,
+  recentFiles: [],
 };
+
+/** Recents kept for the autocomplete droplist. */
+export const RECENT_FILES_MAX = 20;
+const RECENT_ENTRY_MAX_LEN = 4096;
 
 const PARSERS: readonly ParserChoice[] = ["auto", "log4j", "json", "plain", "custom"];
 
-const store = createPluginKvStore(["logs.pageSize", "logs.sort", "logs.parser", "logs.customPattern", "logs.detailHeight"]);
+const store = createPluginKvStore(["logs.pageSize", "logs.sort", "logs.parser", "logs.customPattern", "logs.detailHeight", "logs.recentFiles"]);
 
 /** Detail panel drag range: tall enough to read, never the whole tab. */
 export const DETAIL_MIN_HEIGHT = 140;
@@ -38,6 +46,19 @@ function detailHeightFrom(raw: string | null): number {
   return Number.isFinite(value) && value >= DETAIL_MIN_HEIGHT && value <= DETAIL_MAX_HEIGHT
     ? value
     : LOG_SETTINGS_DEFAULTS.detailHeight;
+}
+
+function recentsFrom(raw: string | null): string[] {
+  if (raw === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((entry): entry is string => typeof entry === "string" && entry !== "" && entry.length <= RECENT_ENTRY_MAX_LEN)
+      .slice(0, RECENT_FILES_MAX);
+  } catch {
+    return [];
+  }
 }
 
 function numberFrom(raw: string | null, fallback: number, min: number, max: number): number {
@@ -65,6 +86,7 @@ export async function loadLogSettings(): Promise<LogSettings> {
     parser: parserFrom(store.getItem("logs.parser")),
     customPattern: patternFrom(store.getItem("logs.customPattern")),
     detailHeight: detailHeightFrom(store.getItem("logs.detailHeight")),
+    recentFiles: recentsFrom(store.getItem("logs.recentFiles")),
   };
 }
 
@@ -87,5 +109,8 @@ export function saveLogSettings(partial: Partial<LogSettings>): void {
     partial.detailHeight <= DETAIL_MAX_HEIGHT
   ) {
     store.setItem("logs.detailHeight", String(partial.detailHeight));
+  }
+  if (partial.recentFiles !== undefined) {
+    store.setItem("logs.recentFiles", JSON.stringify(partial.recentFiles.slice(0, RECENT_FILES_MAX)));
   }
 }

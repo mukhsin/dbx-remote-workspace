@@ -49,7 +49,7 @@ pub(crate) struct FilterSet {
 #[derive(Debug)]
 enum Matcher {
     Keyword(Vec<String>),
-    Regex(String, Regex),
+    Regex(Regex, String),
     Level(Level),
     TimeFrom(TimeKey),
     TimeTo(TimeKey),
@@ -61,15 +61,19 @@ impl FilterSet {
         for condition in &conditions {
             matchers.push(match condition {
                 Condition::Keyword(keyword) => Matcher::Keyword(
+                    // Terms lower once here so entry matching never re-lowers
+                    // the needles; matches_term expects lowered input.
                     keyword
                         .split_whitespace()
-                        .map(str::to_owned)
+                        .map(|term| term.to_lowercase())
                         .collect::<Vec<_>>(),
                 ),
                 Condition::Regex(pattern) => Matcher::Regex(
-                    pattern.clone(),
                     Regex::new(pattern)
                         .map_err(|error| format!("invalid regular expression: {error}"))?,
+                    // The oversized-block fallback reuses matches_term, which
+                    // is case-insensitive; keep the lowered pattern handy.
+                    pattern.to_lowercase(),
                 ),
                 Condition::Level(level) => Matcher::Level(*level),
                 Condition::TimeFrom(time) => Matcher::TimeFrom(*time),
@@ -99,9 +103,9 @@ impl Matcher {
     fn matches(&self, entry: &Entry) -> bool {
         match self {
             Matcher::Keyword(terms) => terms.iter().all(|term| entry.matches_term(term.as_str())),
-            Matcher::Regex(pattern, regex) => {
+            Matcher::Regex(regex, lowered_pattern) => {
                 if entry.text.len() > OVERSIZED_BLOCK {
-                    entry.matches_term(pattern.as_str())
+                    entry.matches_term(lowered_pattern.as_str())
                 } else {
                     entry.matches_regex(regex)
                 }
@@ -210,7 +214,7 @@ mod tests {
     }
 
     #[test]
-    fn keyword_requires_every_term_case_sensitively() {
+    fn keyword_requires_every_term_and_matches_case_insensitively() {
         let target = entry("ERROR aiban boom timeout", Some(Level::Error), None);
 
         let all =
@@ -228,9 +232,13 @@ mod tests {
             FilterSet::compile(Join::And, vec![Condition::Keyword("aiban other".into())]).unwrap();
         assert!(!missing.matches(&target));
 
-        let wrong_case =
+        // Owner decision 2026-11-27: keyword search ignores case — logs mix
+        // UPPER tokens with lower-case class names.
+        let upper =
             FilterSet::compile(Join::And, vec![Condition::Keyword("AIBAN".into())]).unwrap();
-        assert!(!wrong_case.matches(&target));
+        assert!(upper.matches(&target));
+        let mixed = FilterSet::compile(Join::And, vec![Condition::Keyword("Boom".into())]).unwrap();
+        assert!(mixed.matches(&target));
     }
 
     #[test]

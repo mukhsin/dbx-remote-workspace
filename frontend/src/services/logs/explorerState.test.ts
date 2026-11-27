@@ -4,14 +4,16 @@ import { levelDistribution, levelFromText } from "./summary";
 import { visibleWindow } from "./virtualWindow";
 
 describe("highlightRow", () => {
-  it("splits on every keyword term, case-sensitively", () => {
+  it("splits on every keyword term, case-insensitively", () => {
     const segments = highlightRow("ORA-01400: ORA-x cannot insert", "ORA-01400 insert", undefined);
     expect(segments).toEqual([
       { text: "ORA-01400", hit: true },
       { text: ": ORA-x cannot ", hit: false },
       { text: "insert", hit: true },
     ]);
-    expect(highlightRow("plain text", "Plain", undefined)).toEqual([{ text: "plain text", hit: false }]);
+    // Matches the backend's case-insensitive keyword search; the hit keeps
+    // the row's original casing.
+    expect(highlightRow("plain text", "Plain", undefined)).toEqual([{ text: "plain", hit: true }, { text: " text", hit: false }]);
   });
 
   it("highlights keyword terms and regex matches together", () => {

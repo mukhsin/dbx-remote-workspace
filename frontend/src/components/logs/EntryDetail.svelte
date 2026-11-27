@@ -40,10 +40,10 @@
 
   function resizeKeydown(event: KeyboardEvent): void {
     const step = event.shiftKey ? 48 : 24;
-    if (event.key === "ArrowUp") {
+    if (event.key === "ArrowDown") {
       event.preventDefault();
       logsExplorer.detailHeight = clampHeight(logsExplorer.detailHeight + step);
-    } else if (event.key === "ArrowDown") {
+    } else if (event.key === "ArrowUp") {
       event.preventDefault();
       logsExplorer.detailHeight = clampHeight(logsExplorer.detailHeight - step);
     } else {
@@ -59,29 +59,6 @@
     style="border-color: var(--border); height: {logsExplorer.detailHeight}px"
     data-testid="logs-detail"
   >
-    <!-- ARIA separator (resizable splitter); svelte's checker does not know
-         separators are focusable, so the usual silencers apply. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div
-      class="group flex h-4 shrink-0 cursor-row-resize items-center justify-center"
-      style="background: var(--muted)"
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label={t("logs.detail.resize")}
-      aria-valuenow={logsExplorer.detailHeight}
-      aria-valuemin={DETAIL_MIN_HEIGHT}
-      aria-valuemax={DETAIL_MAX_HEIGHT}
-      tabindex="0"
-      title={t("logs.detail.resize")}
-      onpointerdown={startResize}
-      onkeydown={resizeKeydown}
-      data-testid="logs-detail-resize"
-    >
-      <span class="flex items-center gap-1 rounded-full px-2 opacity-50 group-hover:opacity-100">
-        <ChevronUp size={12} />
-        <ChevronDown size={12} />
-      </span>
-    </div>
     <div class="flex min-h-0 flex-1 flex-col gap-2 p-2 text-sm">
       <div class="flex items-center justify-between gap-2">
         <span class="font-semibold">
@@ -140,6 +117,29 @@
           <pre class="mt-2 whitespace-pre-wrap break-words font-mono text-xs">{selected.message}</pre>
         </div>
       {/if}
+    </div>
+    <!-- ARIA separator (resizable splitter); svelte's checker does not know
+         separators are focusable, so the usual silencers apply. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="group flex h-4 shrink-0 cursor-row-resize items-center justify-center"
+      style="background: var(--muted)"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={t("logs.detail.resize")}
+      aria-valuenow={logsExplorer.detailHeight}
+      aria-valuemin={DETAIL_MIN_HEIGHT}
+      aria-valuemax={DETAIL_MAX_HEIGHT}
+      tabindex="0"
+      title={t("logs.detail.resize")}
+      onpointerdown={startResize}
+      onkeydown={resizeKeydown}
+      data-testid="logs-detail-resize"
+    >
+      <span class="flex items-center gap-1 rounded-full px-2 opacity-50 group-hover:opacity-100">
+        <ChevronUp size={12} />
+        <ChevronDown size={12} />
+      </span>
     </div>
   </section>
 {/if}

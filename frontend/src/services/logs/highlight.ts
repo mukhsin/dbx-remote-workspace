@@ -3,7 +3,8 @@
  * escape/split/mark line renderer (dbx-logviewer ui/app.js L14-41) minus the
  * innerHTML machinery: rows are Svelte text nodes, so splitting into
  * {text, hit} segments replaces the escape-then-stash trick. Keyword terms
- * highlight case-sensitively (the backend's keyword semantics), then regex
+ * highlight case-insensitively (the backend's keyword semantics, owner
+ * decision 2026-11-27), then regex
  * matches highlight on top; invalid regex sources highlight nothing (the
  * backend error line surfaces them). Pure module, shared by the store and
  * its tests.
@@ -26,21 +27,23 @@ export function highlightRow(text: string, keyword: string | undefined, regex: s
   return segments;
 }
 
-/** Literal case-sensitive split, matching the backend's substring terms. */
+/** Literal case-insensitive split (the backend's keyword terms match
+ * case-insensitively); hit segments keep the row's original casing. */
 function splitByTerm(segments: HighlightSegment[], term: string): HighlightSegment[] {
+  const needle = term.toLowerCase();
   const next: HighlightSegment[] = [];
   for (const segment of segments) {
-    if (segment.hit || term === "") {
+    if (segment.hit || needle === "") {
       next.push(segment);
       continue;
     }
     let rest = segment.text;
     while (rest !== "" && next.length < MAX_HIGHLIGHT_SEGMENTS) {
-      const at = rest.indexOf(term);
+      const at = rest.toLowerCase().indexOf(needle);
       if (at === -1) break;
       if (at > 0) next.push({ text: rest.slice(0, at), hit: false });
-      next.push({ text: term, hit: true });
-      rest = rest.slice(at + term.length);
+      next.push({ text: rest.slice(at, at + needle.length), hit: true });
+      rest = rest.slice(at + needle.length);
     }
     if (rest !== "" && next.length < MAX_HIGHLIGHT_SEGMENTS) next.push({ text: rest, hit: false });
   }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowDown, ArrowUp, Download, Pause, Play, Radio, Square } from "@lucide/svelte";
+  import { Download, Pause, Play, Radio, SortAsc, SortDesc, Square } from "@lucide/svelte";
   import { t } from "../../lib/i18n";
   import type { MessageKey } from "../../lib/i18n";
   import { panes } from "../../stores/browser.svelte";
@@ -30,6 +30,7 @@
   import type { ParserChoice } from "../../services/logs/types";
   import EntryList from "./EntryList.svelte";
   import EntryDetail from "./EntryDetail.svelte";
+  import LogPathInput from "./LogPathInput.svelte";
 
   // FR-4.13: auto-detect default; FR-4.17: the custom pattern rides from
   // persisted settings and joins auto-detect on the backend.
@@ -70,10 +71,6 @@
     setPageSize(Number((event.currentTarget as HTMLSelectElement).value));
   }
 
-  function searchKeydown(event: KeyboardEvent): void {
-    if (event.key === "Enter") void openLogFile();
-  }
-
   /** Enter in any filter box searches (page 1), like the file-path box. */
   function filterKeydown(event: KeyboardEvent): void {
     if (event.key !== "Enter") return;
@@ -88,17 +85,11 @@
 </script>
 
 <section class="flex flex-col gap-2 text-sm" data-testid="logs-explorer">
-  <!-- Open row -->
+  <!-- Open row; label and input share the column grid with the parser row
+       so both rows align. -->
   <div class="flex flex-wrap items-center gap-2">
-    <label class="text-xs opacity-70" for="logs-file-path">{t("logs.file.label")}</label>
-    <input
-      id="logs-file-path"
-      class="min-w-0 flex-1 px-2 py-1 font-mono text-xs"
-      bind:value={logsExplorer.filePath}
-      onkeydown={searchKeydown}
-      placeholder="/var/log/app.log"
-      data-testid="logs-file-path"
-    />
+    <label class="w-36 shrink-0 text-xs opacity-70" for="logs-file-path">{t("logs.file.label")}</label>
+    <LogPathInput onsubmit={() => void openLogFile()} />
     <button
       class="rounded px-2.5 py-1 text-xs font-medium hover:opacity-90"
       style="background: var(--primary); color: var(--primary-foreground)"
@@ -120,7 +111,7 @@
 
   <!-- Parser row (FR-4.13/4.17) -->
   <div class="flex flex-wrap items-center gap-2 text-xs">
-    <label class="opacity-70" for="logs-parser">{t("logs.parser.label")}</label>
+    <label class="w-36 shrink-0 opacity-70" for="logs-parser">{t("logs.parser.label")}</label>
     <select id="logs-parser" class="px-2 py-1 text-xs" value={logsExplorer.parser} onchange={chooseParser}>
       {#each PARSERS as parser}
         <option value={parser}>{parser === "auto" ? t("logs.parser.auto") : parser}</option>
@@ -346,6 +337,30 @@
        the full width and drags taller from its top edge, so reading a long
        entry never means scrolling inside a narrow side box. -->
   <div class="flex min-w-64 flex-col gap-1" style="flex: 1 1 28rem">
+    <!-- Sort controls sit above the list, right-aligned (owner request):
+         the pair toggles the entry order, no dropdown needed. -->
+    <div class="flex items-center justify-end gap-1">
+      <button
+        class="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium hover:opacity-90"
+        style="background: {logsExplorer.sort === "asc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "asc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
+        aria-label={t("logs.sort.asc")}
+        title={t("logs.sort.asc")}
+        onclick={() => setSort("asc")}
+        data-testid="logs-sort-asc"
+      >
+        <SortAsc size={13} />
+      </button>
+      <button
+        class="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium hover:opacity-90"
+        style="background: {logsExplorer.sort === "desc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "desc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
+        aria-label={t("logs.sort.desc")}
+        title={t("logs.sort.desc")}
+        onclick={() => setSort("desc")}
+        data-testid="logs-sort-desc"
+      >
+        <SortDesc size={13} />
+      </button>
+    </div>
     <EntryList />
     {#if logsExplorer.listMode === "search"}
       <div class="flex flex-wrap items-center gap-2 text-xs" data-testid="logs-pagination">
@@ -377,22 +392,6 @@
             {/each}
           </select>
         </label>
-        <button
-          class="flex items-center gap-1 rounded px-2 py-1 hover:opacity-90"
-          style="background: {logsExplorer.sort === "asc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "asc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
-          aria-label="Sort ascending"
-          onclick={() => setSort("asc")}
-        >
-          <ArrowUp size={12} />
-        </button>
-        <button
-          class="flex items-center gap-1 rounded px-2 py-1 hover:opacity-90"
-          style="background: {logsExplorer.sort === "desc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "desc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
-          aria-label="Sort descending"
-          onclick={() => setSort("desc")}
-        >
-          <ArrowDown size={12} />
-        </button>
       </div>
     {/if}
   </div>

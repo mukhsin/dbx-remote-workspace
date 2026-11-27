@@ -40,8 +40,19 @@
 </script>
 
 <svelte:window
-  onclick={() => onclose()}
-  oncontextmenu={() => onclose()}
+  // Capture phase: row clicks stopPropagation (they manage selection), so a
+  // bubble listener here never fired and the menu stuck. Clicks inside the
+  // menu itself are exempt — item handlers run first and close it anyway.
+  onclickcapture={(event) => {
+    const target = event.target as Element | null;
+    if (target?.closest('[role="menu"]')) return;
+    onclose();
+  }}
+  oncontextmenucapture={(event) => {
+    const target = event.target as Element | null;
+    if (target?.closest('[role="menu"]')) return;
+    onclose();
+  }}
   onkeydown={(event) => {
     if (event.key === "Escape") onclose();
   }}
