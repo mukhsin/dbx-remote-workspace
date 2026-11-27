@@ -80,6 +80,32 @@
     if (Number.isFinite(minutes) && minutes > 0) quickTime(minutes);
   }
 
+  /** Page-jump box: digits only while typing; Enter navigates only when the
+   * number is a whole page inside 1..pages, else the box flags invalid. */
+  let pageJump = $state("");
+  let pageJumpInvalid = $state(false);
+
+  function pageJumpInput(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement;
+    const digits = input.value.replace(/\D+/g, "");
+    if (digits !== input.value) input.value = digits;
+    pageJump = digits;
+    pageJumpInvalid = false;
+  }
+
+  function pageJumpKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const target = Number(pageJump);
+    if (pageJump === "" || !Number.isInteger(target) || target < 1 || target > pages) {
+      pageJumpInvalid = true;
+      return;
+    }
+    pageJump = "";
+    pageJumpInvalid = false;
+    setPage(target);
+  }
+
   /** Enter in any filter box searches (page 1), like the file-path box. */
   function filterKeydown(event: KeyboardEvent): void {
     if (event.key !== "Enter") return;
@@ -390,6 +416,19 @@
           {t("logs.page.label")} {logsExplorer.page} {t("logs.page.of")} {pages} ·
           {logsExplorer.total} {t("logs.list.entries")}
         </span>
+        <input
+          class="w-16 px-2 py-1 text-xs"
+          value={pageJump}
+          oninput={pageJumpInput}
+          onkeydown={pageJumpKeydown}
+          onblur={() => (pageJumpInvalid = false)}
+          placeholder={`1-${pages}`}
+          inputmode="numeric"
+          aria-label={t("logs.page.jump")}
+          title={t("logs.page.jump")}
+          style:outline={pageJumpInvalid ? "1px solid var(--destructive)" : "none"}
+          data-testid="logs-page-jump"
+        />
         <button
           class="rounded px-2 py-1 hover:opacity-90"
           style="background: var(--accent); color: var(--accent-foreground)"
