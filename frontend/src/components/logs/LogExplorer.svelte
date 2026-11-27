@@ -71,6 +71,15 @@
     setPageSize(Number((event.currentTarget as HTMLSelectElement).value));
   }
 
+  /** The quick-time select is an action, not state: applying resets it. */
+  let quickPick = $state("");
+
+  function chooseQuickTime(event: Event): void {
+    const minutes = Number((event.currentTarget as HTMLSelectElement).value);
+    quickPick = "";
+    if (Number.isFinite(minutes) && minutes > 0) quickTime(minutes);
+  }
+
   /** Enter in any filter box searches (page 1), like the file-path box. */
   function filterKeydown(event: KeyboardEvent): void {
     if (event.key !== "Enter") return;
@@ -137,13 +146,14 @@
     {/if}
   </div>
 
-  <!-- Filter boxes (FR-4.3..4.7): left = the text/level inputs, right =
-       quick time and the time range. Only filled inputs filter, filled ones
-       always join with AND. Enter in any box searches. -->
+  <!-- Filter grid (FR-4.3..4.7), owner sketch 2026-11-27: two aligned
+       columns — left keyword/regex/level, right quick time/from/to. Only
+       filled inputs filter, filled ones always join with AND. Enter in any
+       box searches. -->
   <div class="flex flex-col gap-1.5 rounded border p-2" style="border-color: var(--border)">
-    <div class="flex flex-wrap items-center gap-2 text-xs">
-      <label class="flex min-w-64 flex-1 items-center gap-1">
-        <span class="w-16 shrink-0 font-medium opacity-80">{t("logs.filter.kind.keyword")}</span>
+    <div class="grid grid-cols-1 gap-x-8 gap-y-1.5 text-xs xl:grid-cols-2">
+      <label class="flex items-center gap-2">
+        <span class="w-20 shrink-0 font-medium opacity-80">{t("logs.filter.kind.keyword")}</span>
         <input
           class="min-w-0 flex-1 px-2 py-1 font-mono text-xs"
           placeholder={t("logs.filter.keywordPlaceholder")}
@@ -153,8 +163,22 @@
           data-testid="logs-filter-keyword"
         />
       </label>
-      <label class="flex min-w-64 flex-1 items-center gap-1">
-        <span class="w-16 shrink-0 font-medium opacity-80">{t("logs.filter.kind.regex")}</span>
+      <label class="flex items-center gap-2">
+        <span class="w-20 shrink-0 font-medium opacity-80">{t("logs.quick.label")}</span>
+        <select
+          class="min-w-0 flex-1 px-2 py-1 text-xs"
+          value={quickPick}
+          onchange={chooseQuickTime}
+          data-testid="logs-filter-quick"
+        >
+          <option value="">{t("logs.quick.pick")}</option>
+          {#each QUICK_MINUTES as quick}
+            <option value={quick.minutes}>{t(quick.key)}</option>
+          {/each}
+        </select>
+      </label>
+      <label class="flex items-center gap-2">
+        <span class="w-20 shrink-0 font-medium opacity-80">{t("logs.filter.kind.regex")}</span>
         <input
           class="min-w-0 flex-1 px-2 py-1 font-mono text-xs"
           placeholder={t("logs.filter.regexPlaceholder")}
@@ -164,10 +188,21 @@
           data-testid="logs-filter-regex"
         />
       </label>
-      <label class="flex items-center gap-1">
-        <span class="w-16 shrink-0 font-medium opacity-80">{t("logs.filter.kind.level")}</span>
+      <label class="flex items-center gap-2">
+        <span class="w-20 shrink-0 font-medium opacity-80">{t("logs.filter.kind.timeFrom")}</span>
+        <input
+          type="datetime-local"
+          class="min-w-0 flex-1 px-2 py-1 text-xs"
+          value={logsExplorer.inputs.timeFrom}
+          onchange={(event) => setFilterInput("timeFrom", (event.currentTarget as HTMLInputElement).value)}
+          onkeydown={filterKeydown}
+          data-testid="logs-filter-time-from"
+        />
+      </label>
+      <label class="flex items-center gap-2">
+        <span class="w-20 shrink-0 font-medium opacity-80">{t("logs.filter.kind.level")}</span>
         <select
-          class="px-2 py-1 text-xs"
+          class="min-w-0 flex-1 px-2 py-1 text-xs"
           value={logsExplorer.inputs.level}
           onchange={(event) => setFilterInput("level", (event.currentTarget as HTMLSelectElement).value)}
           data-testid="logs-filter-level"
@@ -178,34 +213,11 @@
           {/each}
         </select>
       </label>
-    </div>
-    <div class="flex flex-wrap items-center justify-end gap-2 text-xs">
-      <span class="opacity-70">{t("logs.quick.label")}:</span>
-      {#each QUICK_MINUTES as quick}
-        <button
-          class="rounded px-2 py-1 hover:opacity-90"
-          style="background: var(--accent); color: var(--accent-foreground)"
-          onclick={() => quickTime(quick.minutes)}
-        >
-          {t(quick.key)}
-        </button>
-      {/each}
-      <label class="flex items-center gap-1">
-        <span class="font-medium opacity-80">{t("logs.filter.kind.timeFrom")}</span>
+      <label class="flex items-center gap-2">
+        <span class="w-20 shrink-0 font-medium opacity-80">{t("logs.filter.kind.timeTo")}</span>
         <input
           type="datetime-local"
-          class="px-2 py-1 text-xs"
-          value={logsExplorer.inputs.timeFrom}
-          onchange={(event) => setFilterInput("timeFrom", (event.currentTarget as HTMLInputElement).value)}
-          onkeydown={filterKeydown}
-          data-testid="logs-filter-time-from"
-        />
-      </label>
-      <label class="flex items-center gap-1">
-        <span class="font-medium opacity-80">{t("logs.filter.kind.timeTo")}</span>
-        <input
-          type="datetime-local"
-          class="px-2 py-1 text-xs"
+          class="min-w-0 flex-1 px-2 py-1 text-xs"
           value={logsExplorer.inputs.timeTo}
           onchange={(event) => setFilterInput("timeTo", (event.currentTarget as HTMLInputElement).value)}
           onkeydown={filterKeydown}
