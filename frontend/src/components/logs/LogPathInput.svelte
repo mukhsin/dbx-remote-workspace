@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, FileText, Folder } from "@lucide/svelte";
+  import { FileText, Folder } from "@lucide/svelte";
   import { t } from "../../lib/i18n";
   import { logsExplorer } from "../../stores/logs.svelte";
   import { connection } from "../../stores/connection.svelte";
@@ -102,6 +102,11 @@
     return logsExplorer.recentFiles.filter((path) => typed !== "" ? path.toLowerCase().includes(typed) && path !== logsExplorer.filePath.trim() : true).slice(0, 5);
   });
 
+  /** Total entries matching the fragment, before the display cap. */
+  const dirMatchTotal = $derived(
+    parsed.dir === "" ? 0 : cacheOf(parsed.dir).filter((entry) => entry.name.toLowerCase().includes(parsed.fragment)).length,
+  );
+
   /** Recent picks first, then live entries — one keyboard walk over both. */
   const flat = $derived([...recentSuggestions, ...dirSuggestions]);
 
@@ -147,11 +152,6 @@
     active = -1;
   }
 
-  function toggle(): void {
-    open = !open;
-    active = -1;
-  }
-
   function inputKeydown(event: KeyboardEvent): void {
     if (event.key === "ArrowDown" && flat.length > 0) {
       event.preventDefault();
@@ -194,18 +194,6 @@
     spellcheck="false"
     data-testid="logs-file-path"
   />
-  <button
-    class="shrink-0 rounded p-1 hover:opacity-80"
-    style="background: var(--accent); color: var(--accent-foreground)"
-    tabindex="-1"
-    aria-label={t("logs.file.recent")}
-    title={t("logs.file.recent")}
-    onmousedown={(event) => event.preventDefault()}
-    onclick={toggle}
-    data-testid="logs-path-toggle"
-  >
-    <ChevronDown size={13} />
-  </button>
 
   {#if show()}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -242,6 +230,8 @@
       {#if parsed.dir !== ""}
         <li class="px-2 pt-1.5 pb-1 text-[10px] font-medium uppercase tracking-wide opacity-50">
           <span class="font-mono normal-case">{parsed.dir}</span>
+          <!-- shown / total matches: the list caps at MAX_LISTED. -->
+          <span class="ml-1 normal-case" data-testid="logs-path-count">{dirSuggestions.length}/{dirMatchTotal}</span>
           {#if probeLoading}<span class="ml-1 normal-case">{t("logs.file.loading")}</span>{/if}
         </li>
         {#if probeError !== ""}

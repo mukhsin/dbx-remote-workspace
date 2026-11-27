@@ -151,7 +151,7 @@
        filled inputs filter, filled ones always join with AND. Enter in any
        box searches. -->
   <div class="flex flex-col gap-1.5 rounded border p-2" style="border-color: var(--border)">
-    <div class="grid grid-cols-1 gap-x-8 gap-y-1.5 text-xs xl:grid-cols-2">
+    <div class="grid grid-cols-2 gap-x-8 gap-y-1.5 text-xs">
       <label class="flex items-center gap-2">
         <span class="w-20 shrink-0 font-medium opacity-80">{t("logs.filter.kind.keyword")}</span>
         <input
