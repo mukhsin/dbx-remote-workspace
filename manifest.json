@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "io.github.mukhsin.remote-workspace",
   "name": "DBX Remote Workspace",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "mukhsin",
   "description": "SSH/SFTP file manager, remote editor, and log explorer in one DBX workbench.",
   "icon": "assets/plugin.svg",
