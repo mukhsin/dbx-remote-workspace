@@ -23,7 +23,11 @@
 
   // ---- live directory probe ----
 
-  const MAX_LISTED = 50;
+  // Render guard, not a feature: the dropdown is a plain list (no
+  // virtualization), so a thousand rows is where browsers start to drag.
+  // The header counter always shows matches against the directory's real
+  // size, so a hit cap is visible instead of silent.
+  const MAX_LISTED = 1000;
   const MAX_CACHED_DIRS = 32;
   const PROBE_DEBOUNCE_MS = 200;
 
@@ -103,9 +107,8 @@
   });
 
   /** Total entries matching the fragment, before the display cap. */
-  const dirMatchTotal = $derived(
-    parsed.dir === "" ? 0 : cacheOf(parsed.dir).filter((entry) => entry.name.toLowerCase().includes(parsed.fragment)).length,
-  );
+  /** Total entries in the listed directory (the counter's denominator). */
+  const dirEntryTotal = $derived(parsed.dir === "" ? 0 : cacheOf(parsed.dir).length);
 
   /** Recent picks first, then live entries — one keyboard walk over both. */
   const flat = $derived([...recentSuggestions, ...dirSuggestions]);
@@ -230,8 +233,8 @@
       {#if parsed.dir !== ""}
         <li class="px-2 pt-1.5 pb-1 text-[10px] font-medium uppercase tracking-wide opacity-50">
           <span class="font-mono normal-case">{parsed.dir}</span>
-          <!-- shown / total matches: the list caps at MAX_LISTED. -->
-          <span class="ml-1 normal-case" data-testid="logs-path-count">{dirSuggestions.length}/{dirMatchTotal}</span>
+          <!-- matches / directory size: the render cap is visible here. -->
+          <span class="ml-1 normal-case" data-testid="logs-path-count">{dirSuggestions.length}/{dirEntryTotal}</span>
           {#if probeLoading}<span class="ml-1 normal-case">{t("logs.file.loading")}</span>{/if}
         </li>
         {#if probeError !== ""}
