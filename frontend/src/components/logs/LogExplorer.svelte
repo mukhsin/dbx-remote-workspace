@@ -137,9 +137,9 @@
     {/if}
   </div>
 
-  <!-- Filter boxes (FR-4.3..4.7): five always-visible inputs; only filled
-       ones filter and filled ones always join with AND, so no add-condition
-       step and no join toggle. Enter in any box searches. -->
+  <!-- Filter boxes (FR-4.3..4.7): left = the text/level inputs, right =
+       quick time and the time range. Only filled inputs filter, filled ones
+       always join with AND. Enter in any box searches. -->
   <div class="flex flex-col gap-1.5 rounded border p-2" style="border-color: var(--border)">
     <div class="flex flex-wrap items-center gap-2 text-xs">
       <label class="flex min-w-64 flex-1 items-center gap-1">
@@ -165,7 +165,7 @@
         />
       </label>
       <label class="flex items-center gap-1">
-        <span class="font-medium opacity-80">{t("logs.filter.kind.level")}</span>
+        <span class="w-16 shrink-0 font-medium opacity-80">{t("logs.filter.kind.level")}</span>
         <select
           class="px-2 py-1 text-xs"
           value={logsExplorer.inputs.level}
@@ -179,7 +179,17 @@
         </select>
       </label>
     </div>
-    <div class="flex flex-wrap items-center gap-2 text-xs">
+    <div class="flex flex-wrap items-center justify-end gap-2 text-xs">
+      <span class="opacity-70">{t("logs.quick.label")}:</span>
+      {#each QUICK_MINUTES as quick}
+        <button
+          class="rounded px-2 py-1 hover:opacity-90"
+          style="background: var(--accent); color: var(--accent-foreground)"
+          onclick={() => quickTime(quick.minutes)}
+        >
+          {t(quick.key)}
+        </button>
+      {/each}
       <label class="flex items-center gap-1">
         <span class="font-medium opacity-80">{t("logs.filter.kind.timeFrom")}</span>
         <input
@@ -202,17 +212,6 @@
           data-testid="logs-filter-time-to"
         />
       </label>
-      <span class="grow"></span>
-      <span class="opacity-70">{t("logs.quick.label")}:</span>
-      {#each QUICK_MINUTES as quick}
-        <button
-          class="rounded px-2 py-1 hover:opacity-90"
-          style="background: var(--accent); color: var(--accent-foreground)"
-          onclick={() => quickTime(quick.minutes)}
-        >
-          {t(quick.key)}
-        </button>
-      {/each}
     </div>
 
 
@@ -262,8 +261,10 @@
     </div>
   </div>
 
-  <!-- Tail controls (FR-4.1/4.12) -->
-  <div class="flex flex-wrap items-center gap-2 text-xs" data-testid="logs-tail-controls">
+  <!-- Tail controls (FR-4.1/4.12), sharing the row with the entry-order
+       pair (justify-between): start/clear/follow left, sort right. -->
+  <div class="flex flex-wrap items-center justify-between gap-2 text-xs" data-testid="logs-tail-controls">
+    <div class="flex flex-wrap items-center gap-2">
     {#if tailRunning}
       <button
         class="flex items-center gap-1 rounded px-2.5 py-1 font-medium hover:opacity-90"
@@ -322,6 +323,31 @@
     >
       {t(statusKey(logsExplorer.tailStatus))}
     </span>
+    </div>
+    <div class="flex items-center gap-1">
+      <button
+        class="flex items-center gap-1 rounded px-2 py-1 font-medium hover:opacity-90"
+        style="background: {logsExplorer.sort === "asc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "asc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
+        aria-label={t("logs.sort.asc")}
+        title={t("logs.sort.asc")}
+        disabled={logsExplorer.listMode !== "search"}
+        onclick={() => setSort("asc")}
+        data-testid="logs-sort-asc"
+      >
+        <SortAsc size={13} />
+      </button>
+      <button
+        class="flex items-center gap-1 rounded px-2 py-1 font-medium hover:opacity-90"
+        style="background: {logsExplorer.sort === "desc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "desc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
+        aria-label={t("logs.sort.desc")}
+        title={t("logs.sort.desc")}
+        disabled={logsExplorer.listMode !== "search"}
+        onclick={() => setSort("desc")}
+        data-testid="logs-sort-desc"
+      >
+        <SortDesc size={13} />
+      </button>
+    </div>
   </div>
 
   <!-- Notices and errors (NFR-4.3, S27) -->
@@ -337,30 +363,6 @@
        the full width and drags taller from its top edge, so reading a long
        entry never means scrolling inside a narrow side box. -->
   <div class="flex min-w-64 flex-col gap-1" style="flex: 1 1 28rem">
-    <!-- Sort controls sit above the list, right-aligned (owner request):
-         the pair toggles the entry order, no dropdown needed. -->
-    <div class="flex items-center justify-end gap-1">
-      <button
-        class="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium hover:opacity-90"
-        style="background: {logsExplorer.sort === "asc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "asc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
-        aria-label={t("logs.sort.asc")}
-        title={t("logs.sort.asc")}
-        onclick={() => setSort("asc")}
-        data-testid="logs-sort-asc"
-      >
-        <SortAsc size={13} />
-      </button>
-      <button
-        class="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium hover:opacity-90"
-        style="background: {logsExplorer.sort === "desc" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.sort === "desc" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
-        aria-label={t("logs.sort.desc")}
-        title={t("logs.sort.desc")}
-        onclick={() => setSort("desc")}
-        data-testid="logs-sort-desc"
-      >
-        <SortDesc size={13} />
-      </button>
-    </div>
     <EntryList />
     {#if logsExplorer.listMode === "search"}
       <div class="flex flex-wrap items-center gap-2 text-xs" data-testid="logs-pagination">
