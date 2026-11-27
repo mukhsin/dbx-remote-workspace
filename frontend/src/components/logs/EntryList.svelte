@@ -5,7 +5,7 @@
   import { highlightRow } from "../../services/logs/highlight";
   import { levelDistribution, levelFromText } from "../../services/logs/summary";
   import { ENTRY_ROW_HEIGHT, VIRTUAL_OVERSCAN } from "../../services/logs/constants";
-  import type { FilterCondition, LogEntry } from "../../services/logs/types";
+  import type { LogEntry } from "../../services/logs/types";
 
   let scrollTop = $state(0);
   let viewport = $state<HTMLElement | undefined>(undefined);
@@ -33,12 +33,8 @@
     }),
   );
 
-  const keyword = $derived(valueOfKind("keyword"));
-  const regex = $derived(valueOfKind("regex"));
-
-  function valueOfKind(kind: FilterCondition["kind"]): string {
-    return logsExplorer.conditions.find((condition) => condition.kind === kind)?.value ?? "";
-  }
+  const keyword = $derived(logsExplorer.inputs.keyword.trim());
+  const regex = $derived(logsExplorer.inputs.regex.trim());
 
   function rowTint(level: string | undefined): string {
     if (level === "ERROR" || level === "FATAL") return "var(--destructive, #e5484d)";

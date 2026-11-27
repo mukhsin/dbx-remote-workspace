@@ -433,7 +433,16 @@ impl Plugin {
                         lease: &lease,
                         path: &file,
                     };
-                    search::open(&source, &self.logs_cache, &file, forced, custom.as_ref())
+                    // Key the parse by the file's current fingerprint: an
+                    // edited file (editor save, appender) must re-parse, not
+                    // serve the cached one.
+                    let key = match tail::stat_identity(&lease, &file).await {
+                        Ok(identity) => {
+                            search::parse_cache_key(&file, Some((identity.size, identity.mtime)))
+                        }
+                        Err(_) => search::parse_cache_key(&file, None),
+                    };
+                    search::open(&source, &self.logs_cache, &key, forced, custom.as_ref())
                         .await
                         .map_err(to_plugin_error)
                 })?;
@@ -495,10 +504,16 @@ impl Plugin {
                         lease: &lease,
                         path: &file,
                     };
+                    let key = match tail::stat_identity(&lease, &file).await {
+                        Ok(identity) => {
+                            search::parse_cache_key(&file, Some((identity.size, identity.mtime)))
+                        }
+                        Err(_) => search::parse_cache_key(&file, None),
+                    };
                     search::search(
                         &source,
                         &self.logs_cache,
-                        &file,
+                        &key,
                         SearchRequest {
                             forced,
                             custom: custom.as_ref(),

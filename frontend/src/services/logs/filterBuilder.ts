@@ -1,9 +1,10 @@
 /**
- * Filter-builder state: conditions to the logs/search wire filter. The
- * backend's log_filter accepts one slot per kind (keyword/regex/level/
- * timeFrom/timeTo) plus a join (FR-4.6), so the builder holds at most one
- * condition of each kind; keyword itself is multi-word (backend splits on
- * whitespace). Pure module, shared by the store and its tests.
+ * Filter-builder state: the logs/search wire filter. The backend's
+ * log_filter accepts one slot per kind (keyword/regex/level/timeFrom/
+ * timeTo); the builder maps the five always-visible input boxes onto those
+ * slots — only filled boxes reach the wire, and filled boxes always join
+ * with AND (owner decision 2026-11-27: no add-condition flow, no OR).
+ * Pure module, shared by the store and its tests.
  */
 
 import type { FilterCondition, FilterJoin, FilterKind, WireFilter } from "./types";
@@ -17,35 +18,46 @@ export function normalizeLocalTime(value: string): string {
   return withSeconds.replace("T", " ");
 }
 
-/** True when the kind has no slot yet; drives the add-condition menu. */
-export function kindAvailable(conditions: FilterCondition[], kind: FilterKind): boolean {
-  return !conditions.some((condition) => condition.kind === kind);
+/** One slot per input box, in the order the pane renders them. */
+export interface FilterInputs {
+  keyword: string;
+  regex: string;
+  level: string;
+  timeFrom: string;
+  timeTo: string;
 }
 
-/** A non-blank value for the wire, normalized for time kinds. */
-function wireValue(condition: FilterCondition): string {
-  return condition.kind === "timeFrom" || condition.kind === "timeTo"
-    ? normalizeLocalTime(condition.value)
-    : condition.value.trim();
+export const EMPTY_FILTER_INPUTS: FilterInputs = { keyword: "", regex: "", level: "", timeFrom: "", timeTo: "" };
+
+const INPUT_ORDER: FilterKind[] = ["keyword", "regex", "level", "timeFrom", "timeTo"];
+
+function wireValue(kind: FilterKind, value: string): string {
+  return kind === "timeFrom" || kind === "timeTo" ? normalizeLocalTime(value) : value.trim();
 }
 
-/** Flattens conditions into the wire filter; empty and blank conditions
- * drop out, so an all-empty builder sends `{join}` and matches everything. */
+/** The conditions the filled boxes spell: one per kind, in render order,
+ * blank boxes dropped. Ids stay stable (1..5) — conditions are derived,
+ * not user-managed. */
+export function conditionsFromInputs(inputs: FilterInputs): FilterCondition[] {
+  return INPUT_ORDER.flatMap((kind, index) => {
+    const value = wireValue(kind, inputs[kind]);
+    return value === "" ? [] : [{ id: index + 1, kind, value }];
+  });
+}
+
+/** Flattens conditions into the wire filter; blank conditions drop out, so
+ * an all-empty builder sends `{join}` and matches everything. Kept taking
+ * (conditions, join) so the export lane re-runs exactly what search ran. */
 export function buildWireFilter(conditions: FilterCondition[], join: FilterJoin): WireFilter {
   const filter: WireFilter = { join };
   for (const condition of conditions) {
-    const value = wireValue(condition);
+    const value = wireValue(condition.kind, condition.value);
     if (value !== "") filter[condition.kind] = value;
   }
   return filter;
 }
 
-/** True when at least one condition carries a non-blank value. */
-export function hasActiveFilter(conditions: FilterCondition[]): boolean {
-  return conditions.some((condition) => wireValue(condition) !== "");
-}
-
-/** Next free id; callers keep the counter in their own state. */
-export function nextConditionId(conditions: FilterCondition[]): number {
-  return conditions.reduce((max, condition) => Math.max(max, condition.id), 0) + 1;
+/** True when at least one input box carries a non-blank value. */
+export function hasActiveInputs(inputs: FilterInputs): boolean {
+  return INPUT_ORDER.some((kind) => wireValue(kind, inputs[kind]) !== "");
 }

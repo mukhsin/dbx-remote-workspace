@@ -12,7 +12,7 @@ import { TailBuffer } from "../services/logs/tailBuffer";
 import { decodeTailFrames } from "../services/logs/tailFrame";
 import { MAX_PAGE_SIZE } from "../services/logs/constants";
 import { clampPage, fromEnvelope, PAGE_SIZE_OPTIONS } from "../services/logs/pagination";
-import { buildWireFilter, hasActiveFilter, kindAvailable, nextConditionId } from "../services/logs/filterBuilder";
+import { buildWireFilter, conditionsFromInputs, EMPTY_FILTER_INPUTS, hasActiveInputs, type FilterInputs } from "../services/logs/filterBuilder";
 import { loadLogSettings, saveLogSettings } from "../services/logs/logSettings";
 import {
   logsExportChunk,
@@ -23,7 +23,7 @@ import {
   type SearchParams,
 } from "../services/logs/logRpc";
 import { pluginTailTransport } from "../services/logs/tailTransport";
-import type { FilterCondition, FilterJoin, FilterKind, LogEntry, ParserChoice } from "../services/logs/types";
+import type { FilterKind, LogEntry, ParserChoice } from "../services/logs/types";
 import { t } from "../lib/i18n";
 
 export type TailStatus = "idle" | "starting" | "live" | "paused" | "stopped" | "error";
@@ -42,8 +42,9 @@ export const logsExplorer = $state({
   detectedParser: "",
   fileStats: null as { entries: number; continuationLines: number } | null,
 
-  conditions: [] as FilterCondition[],
-  join: "and" as FilterJoin,
+  /** The five always-visible filter boxes; only filled ones filter, and
+   * filled ones always join with AND (owner decision 2026-11-27). */
+  inputs: { ...EMPTY_FILTER_INPUTS } as FilterInputs,
   sort: "asc" as "asc" | "desc",
 
   entries: [] as LogEntry[],
@@ -103,49 +104,32 @@ export function initExplorer(): Promise<void> {
   return settingsReady;
 }
 
-// ---- filters (FR-4.3..4.7) ----
+// ---- filters (FR-4.3..4.7; always-visible inputs, implicit AND) ----
 
-export function addCondition(kind: FilterKind): void {
-  if (!kindAvailable(logsExplorer.conditions, kind)) return;
-  logsExplorer.conditions.push({ id: nextConditionId(logsExplorer.conditions), kind, value: "" });
+export function setFilterInput(kind: FilterKind, value: string): void {
+  logsExplorer.inputs[kind] = value;
 }
 
-export function removeCondition(id: number): void {
-  const index = logsExplorer.conditions.findIndex((condition) => condition.id === id);
-  if (index !== -1) logsExplorer.conditions.splice(index, 1);
-}
-
-export function setConditionValue(id: number, value: string): void {
-  const condition = logsExplorer.conditions.find((entry) => entry.id === id);
-  if (condition) condition.value = value;
-}
-
-export function setJoin(join: FilterJoin): void {
-  logsExplorer.join = join;
+/** The conditions the current boxes spell; empty boxes never reach the wire. */
+function activeConditions() {
+  return conditionsFromInputs(logsExplorer.inputs);
 }
 
 export function resetFilters(): void {
-  logsExplorer.conditions = [];
+  logsExplorer.inputs = { ...EMPTY_FILTER_INPUTS };
   logsExplorer.error = "";
   logsExplorer.notice = "";
   void runSearch();
 }
 
 /** Quick-time port (reference app.js L146-152): timeFrom = now - minutes,
- * timeTo cleared, then search. Creates the timeFrom slot when absent. */
+ * timeTo cleared, then search. */
 export function quickTime(minutes: number): void {
   const pad2 = (value: number) => String(value).padStart(2, "0");
   const date = new Date(Date.now() - minutes * 60000);
   const value = `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-  let slot = logsExplorer.conditions.find((condition) => condition.kind === "timeFrom");
-  if (!slot) {
-    addCondition("timeFrom");
-    slot = logsExplorer.conditions.find((condition) => condition.kind === "timeFrom");
-  }
-  if (slot) slot.value = value;
-  for (const condition of logsExplorer.conditions) {
-    if (condition.kind === "timeTo") condition.value = "";
-  }
+  logsExplorer.inputs.timeFrom = value;
+  logsExplorer.inputs.timeTo = "";
   logsExplorer.page = 1;
   void runSearch();
 }
@@ -196,8 +180,8 @@ export async function runSearch(): Promise<void> {
 function searchParamsOf(): SearchParams {
   return {
     ...target(),
-    conditions: logsExplorer.conditions,
-    join: logsExplorer.join,
+    conditions: activeConditions(),
+    join: "and",
     parser: logsExplorer.parser,
     customPattern: logsExplorer.customPattern,
     page: logsExplorer.page,
@@ -230,14 +214,14 @@ export function setParser(parser: ParserChoice): void {
   logsExplorer.parser = parser;
 }
 
-/** True when any condition carries a value; drives the active-filter badge. */
+/** True when any filter box carries a value; drives the active-filter badge. */
 export function filtersActive(): boolean {
-  return hasActiveFilter(logsExplorer.conditions);
+  return hasActiveInputs(logsExplorer.inputs);
 }
 
 /** The wire filter export re-runs (FR-4.10): exactly what search filtered. */
 export function currentWireFilter() {
-  return buildWireFilter(logsExplorer.conditions, logsExplorer.join);
+  return buildWireFilter(activeConditions(), "and");
 }
 
 // ---- detail pane (FR-4.18/4.14/4.15) ----

@@ -12,10 +12,7 @@
     setPageSize,
     setSort,
     setParser,
-    addCondition,
-    removeCondition,
-    setConditionValue,
-    setJoin,
+    setFilterInput,
     resetFilters,
     quickTime,
     startTail,
@@ -29,9 +26,8 @@
     filtersActive,
   } from "../../stores/logs.svelte";
   import { saveLogSettings } from "../../services/logs/logSettings";
-  import { kindAvailable } from "../../services/logs/filterBuilder";
   import { pageCount } from "../../services/logs/pagination";
-  import type { FilterKind, ParserChoice } from "../../services/logs/types";
+  import type { ParserChoice } from "../../services/logs/types";
   import EntryList from "./EntryList.svelte";
   import EntryDetail from "./EntryDetail.svelte";
 
@@ -39,7 +35,6 @@
   // persisted settings and joins auto-detect on the backend.
   const PARSERS: ParserChoice[] = ["auto", "log4j", "json", "plain", "custom"];
   const LEVELS = ["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"];
-  const KIND_ORDER: FilterKind[] = ["keyword", "regex", "level", "timeFrom", "timeTo"];
   const QUICK_MINUTES = [
     { minutes: 5, key: "logs.quick.5m" },
     { minutes: 15, key: "logs.quick.15m" },
@@ -47,27 +42,14 @@
     { minutes: 1440, key: "logs.quick.24h" },
   ] as const;
 
-  let addKind = $state<FilterKind | "">("");
-
   $effect(() => {
     void initExplorer();
   });
 
   const pages = $derived(pageCount(logsExplorer.total, logsExplorer.pageSize));
-  const availableKinds = $derived(KIND_ORDER.filter((kind) => kindAvailable(logsExplorer.conditions, kind)));
   const tailRunning = $derived(
     logsExplorer.tailStatus === "live" || logsExplorer.tailStatus === "paused" || logsExplorer.tailStatus === "starting",
   );
-
-  function kindLabel(kind: FilterKind): string {
-    return t(`logs.filter.kind.${kind}` as MessageKey);
-  }
-
-  function addSelectedKind(): void {
-    if (addKind === "") return;
-    addCondition(addKind);
-    addKind = "";
-  }
 
   function useSelectedRemoteFile(): void {
     if (panes.remote.selectedUri !== "") logsExplorer.filePath = panes.remote.selectedUri;
@@ -90,6 +72,14 @@
 
   function searchKeydown(event: KeyboardEvent): void {
     if (event.key === "Enter") void openLogFile();
+  }
+
+  /** Enter in any filter box searches (page 1), like the file-path box. */
+  function filterKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    logsExplorer.page = 1;
+    void runSearch();
   }
 
   function statusKey(status: typeof logsExplorer.tailStatus): MessageKey {
@@ -156,35 +146,71 @@
     {/if}
   </div>
 
-  <!-- Filter builder (FR-4.3..4.7) -->
+  <!-- Filter boxes (FR-4.3..4.7): five always-visible inputs; only filled
+       ones filter and filled ones always join with AND, so no add-condition
+       step and no join toggle. Enter in any box searches. -->
   <div class="flex flex-col gap-1.5 rounded border p-2" style="border-color: var(--border)">
     <div class="flex flex-wrap items-center gap-2 text-xs">
-      <select
-        class="px-2 py-1 text-xs"
-        bind:value={addKind}
-        onchange={addSelectedKind}
-        disabled={availableKinds.length === 0}
-        aria-label={t("logs.filter.addCondition")}
-        data-testid="logs-add-condition"
-      >
-        <option value="">{t("logs.filter.addCondition")}</option>
-        {#each availableKinds as kind}
-          <option value={kind}>{kindLabel(kind)}</option>
-        {/each}
-      </select>
-      {#if logsExplorer.conditions.length > 1}
-        <span class="opacity-70">{t("logs.filter.joinLabel")}</span>
-        <button
-          class="rounded px-2 py-1 font-medium hover:opacity-90"
-          style="background: {logsExplorer.join === "and" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.join === "and" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
-          onclick={() => setJoin("and")}>AND</button
+      <label class="flex min-w-64 flex-1 items-center gap-1">
+        <span class="w-16 shrink-0 font-medium opacity-80">{t("logs.filter.kind.keyword")}</span>
+        <input
+          class="min-w-0 flex-1 px-2 py-1 font-mono text-xs"
+          placeholder={t("logs.filter.keywordPlaceholder")}
+          value={logsExplorer.inputs.keyword}
+          oninput={(event) => setFilterInput("keyword", (event.currentTarget as HTMLInputElement).value)}
+          onkeydown={filterKeydown}
+          data-testid="logs-filter-keyword"
+        />
+      </label>
+      <label class="flex min-w-64 flex-1 items-center gap-1">
+        <span class="w-16 shrink-0 font-medium opacity-80">{t("logs.filter.kind.regex")}</span>
+        <input
+          class="min-w-0 flex-1 px-2 py-1 font-mono text-xs"
+          placeholder={t("logs.filter.regexPlaceholder")}
+          value={logsExplorer.inputs.regex}
+          oninput={(event) => setFilterInput("regex", (event.currentTarget as HTMLInputElement).value)}
+          onkeydown={filterKeydown}
+          data-testid="logs-filter-regex"
+        />
+      </label>
+      <label class="flex items-center gap-1">
+        <span class="font-medium opacity-80">{t("logs.filter.kind.level")}</span>
+        <select
+          class="px-2 py-1 text-xs"
+          value={logsExplorer.inputs.level}
+          onchange={(event) => setFilterInput("level", (event.currentTarget as HTMLSelectElement).value)}
+          data-testid="logs-filter-level"
         >
-        <button
-          class="rounded px-2 py-1 font-medium hover:opacity-90"
-          style="background: {logsExplorer.join === "or" ? "var(--primary)" : "var(--accent)"}; color: {logsExplorer.join === "or" ? "var(--primary-foreground)" : "var(--accent-foreground)"}"
-          onclick={() => setJoin("or")}>OR</button
-        >
-      {/if}
+          <option value="">{t("logs.level.all")}</option>
+          {#each LEVELS as level}
+            <option value={level}>{level}</option>
+          {/each}
+        </select>
+      </label>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <label class="flex items-center gap-1">
+        <span class="font-medium opacity-80">{t("logs.filter.kind.timeFrom")}</span>
+        <input
+          type="datetime-local"
+          class="px-2 py-1 text-xs"
+          value={logsExplorer.inputs.timeFrom}
+          onchange={(event) => setFilterInput("timeFrom", (event.currentTarget as HTMLInputElement).value)}
+          onkeydown={filterKeydown}
+          data-testid="logs-filter-time-from"
+        />
+      </label>
+      <label class="flex items-center gap-1">
+        <span class="font-medium opacity-80">{t("logs.filter.kind.timeTo")}</span>
+        <input
+          type="datetime-local"
+          class="px-2 py-1 text-xs"
+          value={logsExplorer.inputs.timeTo}
+          onchange={(event) => setFilterInput("timeTo", (event.currentTarget as HTMLInputElement).value)}
+          onkeydown={filterKeydown}
+          data-testid="logs-filter-time-to"
+        />
+      </label>
       <span class="grow"></span>
       <span class="opacity-70">{t("logs.quick.label")}:</span>
       {#each QUICK_MINUTES as quick}
@@ -198,46 +224,6 @@
       {/each}
     </div>
 
-    {#each logsExplorer.conditions as condition (condition.id)}
-      <div class="flex flex-wrap items-center gap-2 text-xs" data-testid="logs-condition">
-        <span class="w-16 shrink-0 font-medium opacity-80">{kindLabel(condition.kind)}</span>
-        {#if condition.kind === "level"}
-          <select
-            class="px-2 py-1 text-xs"
-            value={condition.value}
-            onchange={(event) => setConditionValue(condition.id, (event.currentTarget as HTMLSelectElement).value)}
-          >
-            <option value="">{t("logs.level.all")}</option>
-            {#each LEVELS as level}
-              <option value={level}>{level}</option>
-            {/each}
-          </select>
-        {:else if condition.kind === "timeFrom" || condition.kind === "timeTo"}
-          <input
-            type="datetime-local"
-            class="px-2 py-1 text-xs"
-            value={condition.value}
-            onchange={(event) => setConditionValue(condition.id, (event.currentTarget as HTMLInputElement).value)}
-          />
-        {:else}
-          <input
-            class="min-w-0 flex-1 px-2 py-1 font-mono text-xs"
-            placeholder={condition.kind === "regex" ? t("logs.filter.regexPlaceholder") : t("logs.filter.keywordPlaceholder")}
-            value={condition.value}
-            onchange={(event) => setConditionValue(condition.id, (event.currentTarget as HTMLInputElement).value)}
-            data-testid="logs-condition-{condition.kind}"
-          />
-        {/if}
-        <button
-          class="rounded px-2 py-1 hover:opacity-90"
-          style="background: var(--accent); color: var(--accent-foreground)"
-          aria-label={kindLabel(condition.kind) + " ✕"}
-          onclick={() => removeCondition(condition.id)}
-        >
-          ✕
-        </button>
-      </div>
-    {/each}
 
     <div class="flex flex-wrap items-center gap-2">
       <button

@@ -1,17 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   buildWireFilter,
-  hasActiveFilter,
-  kindAvailable,
-  nextConditionId,
+  conditionsFromInputs,
+  EMPTY_FILTER_INPUTS,
+  hasActiveInputs,
   normalizeLocalTime,
+  type FilterInputs,
 } from "./filterBuilder";
-import type { FilterCondition } from "./types";
 
-let seq = 0;
-function condition(kind: FilterCondition["kind"], value: string): FilterCondition {
-  seq += 1;
-  return { id: seq, kind, value };
+function inputs(partial: Partial<FilterInputs>): FilterInputs {
+  return { ...EMPTY_FILTER_INPUTS, ...partial };
 }
 
 describe("normalizeLocalTime", () => {
@@ -29,48 +27,38 @@ describe("normalizeLocalTime", () => {
   });
 });
 
-describe("buildWireFilter flattens one slot per kind", () => {
-  it("maps every condition kind onto the wire shape", () => {
-    const filter = buildWireFilter(
-      [
-        condition("level", "ERROR"),
-        condition("timeFrom", "2026-11-25T14:00"),
-        condition("keyword", "ORA- connection lost"),
-        condition("regex", "Adapter.*fail"),
-        condition("timeTo", "2026-11-25T18:00:00"),
-      ],
-      "and",
+describe("conditionsFromInputs keeps only filled boxes", () => {
+  it("maps every filled box onto its wire kind, blanks dropped", () => {
+    const conditions = conditionsFromInputs(
+      inputs({ keyword: "ORA- connection lost", level: "ERROR", timeFrom: "2026-11-25T14:00", regex: "   " }),
     );
-    expect(filter).toEqual({
-      join: "and",
-      keyword: "ORA- connection lost",
-      regex: "Adapter.*fail",
-      level: "ERROR",
-      timeFrom: "2026-11-25 14:00:00",
-      timeTo: "2026-11-25 18:00:00",
-    });
+    expect(conditions.map((condition) => condition.kind)).toEqual(["keyword", "level", "timeFrom"]);
+    expect(conditions[0].value).toBe("ORA- connection lost");
+    expect(conditions[2].value).toBe("2026-11-25 14:00:00");
   });
 
-  it("drops blank conditions; an all-empty builder matches everything", () => {
-    const filter = buildWireFilter([condition("keyword", "   "), condition("level", "")], "or");
-    expect(filter).toEqual({ join: "or" });
-    expect(hasActiveFilter([condition("keyword", "  ")])).toBe(false);
-    expect(hasActiveFilter([condition("level", "ERROR")])).toBe(true);
+  it("keeps ids stable per kind so svelte keys stay put", () => {
+    const conditions = conditionsFromInputs(inputs({ keyword: "x", regex: "y", timeTo: "2026-11-25T18:00:00" }));
+    expect(conditions.map((condition) => condition.id)).toEqual([1, 2, 5]);
+    expect(conditionsFromInputs(EMPTY_FILTER_INPUTS)).toEqual([]);
   });
 });
 
-describe("builder slot rules", () => {
-  it("offers only kinds without a slot (the wire holds one per kind)", () => {
-    const conditions = [condition("keyword", "x"), condition("timeFrom", "2026-11-25T14:00")];
-    expect(kindAvailable(conditions, "keyword")).toBe(false);
-    expect(kindAvailable(conditions, "timeFrom")).toBe(false);
-    expect(kindAvailable(conditions, "regex")).toBe(true);
-    expect(kindAvailable([], "level")).toBe(true);
+describe("buildWireFilter flattens to the search wire shape", () => {
+  it("carries the AND join and normalized values", () => {
+    const filter = buildWireFilter(conditionsFromInputs(inputs({ keyword: "a", timeFrom: "2026-11-25T14:00" })), "and");
+    expect(filter).toEqual({ join: "and", keyword: "a", timeFrom: "2026-11-25 14:00:00" });
   });
 
-  it("hands out increasing ids", () => {
-    const conditions = [condition("keyword", "a"), condition("level", "WARN")];
-    expect(nextConditionId(conditions)).toBe(seq + 1);
-    expect(nextConditionId([])).toBe(1);
+  it("an all-empty builder matches everything", () => {
+    expect(buildWireFilter(conditionsFromInputs(EMPTY_FILTER_INPUTS), "and")).toEqual({ join: "and" });
+  });
+});
+
+describe("hasActiveInputs", () => {
+  it("is false for blank boxes and true for any filled box", () => {
+    expect(hasActiveInputs(EMPTY_FILTER_INPUTS)).toBe(false);
+    expect(hasActiveInputs(inputs({ keyword: "  " }))).toBe(false);
+    expect(hasActiveInputs(inputs({ level: "WARN" }))).toBe(true);
   });
 });

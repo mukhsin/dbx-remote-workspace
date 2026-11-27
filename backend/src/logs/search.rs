@@ -202,6 +202,19 @@ pub(crate) struct SearchEntry {
     pub(crate) raw: String,
 }
 
+/// Cache key for one parsed log file: path plus the file's size/mtime
+/// fingerprint (`tail::stat_identity`). The cache stores by key alone, so a
+/// bare path served the same parse forever — an editor save (sftp/write
+/// commits in place) or an appender was invisible to logs/open and
+/// logs/search until the LRU evicted the slot. A failed stat keeps the bare
+/// path (the old behavior) instead of refusing to open the log.
+pub(crate) fn parse_cache_key(file: &str, identity: Option<(u64, Option<u32>)>) -> String {
+    match identity {
+        Some((size, mtime)) => format!("{file}\u{0}{size}\u{0}{}", mtime.unwrap_or(0)),
+        None => file.to_owned(),
+    }
+}
+
 pub(crate) async fn search<S: ByteSource>(
     source: &S,
     cache: &Mutex<ParseCache>,
@@ -1275,5 +1288,28 @@ mod tests {
         union.extend(tail.lines);
         assert_eq!(union.len(), 6001);
         assert_eq!(union, lines);
+    }
+
+    #[test]
+    fn parse_cache_key_fingerprints_the_file_and_falls_back_to_the_path() {
+        assert_eq!(parse_cache_key("/v/a.log", None), "/v/a.log");
+        assert_eq!(
+            parse_cache_key("/v/a.log", Some((10, Some(50u32)))),
+            "/v/a.log\u{0}10\u{0}50"
+        );
+        assert_eq!(
+            parse_cache_key("/v/a.log", Some((10, None))),
+            "/v/a.log\u{0}10\u{0}0"
+        );
+        // A changed fingerprint must produce a different key, or the cache
+        // would serve the old parse after an edit.
+        assert_ne!(
+            parse_cache_key("/v/a.log", Some((10, Some(50)))),
+            parse_cache_key("/v/a.log", Some((11, Some(50))))
+        );
+        assert_ne!(
+            parse_cache_key("/v/a.log", Some((10, Some(50)))),
+            parse_cache_key("/v/a.log", Some((10, Some(51))))
+        );
     }
 }

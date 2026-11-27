@@ -1,24 +1,33 @@
 <script lang="ts">
-  import { X } from "@lucide/svelte";
+  import { ChevronDown, ChevronUp, X } from "@lucide/svelte";
   import { t } from "../../lib/i18n";
   import { logsExplorer, closeDetail, toggleDetailRaw } from "../../stores/logs.svelte";
-  import { saveLogSettings } from "../../services/logs/logSettings";
-  import { DETAIL_MAX_HEIGHT, DETAIL_MIN_HEIGHT } from "../../services/logs/logSettings";
+  import { saveLogSettings, DETAIL_MIN_HEIGHT, DETAIL_MAX_HEIGHT } from "../../services/logs/logSettings";
 
   const selected = $derived(logsExplorer.selected);
   const continuations = $derived(
     selected && selected.raw !== "" ? selected.raw.split("\n").length - 1 : 0,
   );
 
+  /** Never taller than the tab: the list above must keep a usable slice. */
+  function maxHeight(): number {
+    const viewport = typeof window === "undefined" ? DETAIL_MAX_HEIGHT : window.innerHeight - 200;
+    return Math.max(DETAIL_MIN_HEIGHT, Math.min(DETAIL_MAX_HEIGHT, viewport));
+  }
+
+  function clampHeight(value: number): number {
+    return Math.min(maxHeight(), Math.max(DETAIL_MIN_HEIGHT, value));
+  }
+
   /** Drag the top edge: the panel grows upward over the list, full width,
-   * so long log bodies stay readable without horizontal scrolling. */
+   * so long JSON/XML bodies stay readable without scrolling sideways in a
+   * narrow box. The grip also answers keyboard arrows (a separator should). */
   function startResize(event: PointerEvent): void {
     event.preventDefault();
     const startY = event.clientY;
     const startHeight = logsExplorer.detailHeight;
     const move = (moveEvent: PointerEvent) => {
-      const next = startHeight + (startY - moveEvent.clientY);
-      logsExplorer.detailHeight = Math.min(DETAIL_MAX_HEIGHT, Math.max(DETAIL_MIN_HEIGHT, next));
+      logsExplorer.detailHeight = clampHeight(startHeight + (startY - moveEvent.clientY));
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -28,23 +37,51 @@
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   }
+
+  function resizeKeydown(event: KeyboardEvent): void {
+    const step = event.shiftKey ? 48 : 24;
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      logsExplorer.detailHeight = clampHeight(logsExplorer.detailHeight + step);
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      logsExplorer.detailHeight = clampHeight(logsExplorer.detailHeight - step);
+    } else {
+      return;
+    }
+    saveLogSettings({ detailHeight: logsExplorer.detailHeight });
+  }
 </script>
 
 {#if selected}
   <section
-    class="flex shrink-0 flex-col rounded border"
+    class="flex shrink-0 flex-col overflow-hidden rounded border"
     style="border-color: var(--border); height: {logsExplorer.detailHeight}px"
     data-testid="logs-detail"
   >
+    <!-- ARIA separator (resizable splitter); svelte's checker does not know
+         separators are focusable, so the usual silencers apply. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
-      class="h-1.5 shrink-0 cursor-row-resize rounded-t"
-      style="background: var(--border)"
+      class="group flex h-4 shrink-0 cursor-row-resize items-center justify-center"
+      style="background: var(--muted)"
       role="separator"
       aria-orientation="horizontal"
       aria-label={t("logs.detail.resize")}
+      aria-valuenow={logsExplorer.detailHeight}
+      aria-valuemin={DETAIL_MIN_HEIGHT}
+      aria-valuemax={DETAIL_MAX_HEIGHT}
+      tabindex="0"
+      title={t("logs.detail.resize")}
       onpointerdown={startResize}
+      onkeydown={resizeKeydown}
       data-testid="logs-detail-resize"
-    ></div>
+    >
+      <span class="flex items-center gap-1 rounded-full px-2 opacity-50 group-hover:opacity-100">
+        <ChevronUp size={12} />
+        <ChevronDown size={12} />
+      </span>
+    </div>
     <div class="flex min-h-0 flex-1 flex-col gap-2 p-2 text-sm">
       <div class="flex items-center justify-between gap-2">
         <span class="font-semibold">
