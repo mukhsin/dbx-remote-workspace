@@ -174,6 +174,19 @@ impl Plugin {
                     .map_err(to_plugin_error)?;
                 Ok(json!({ "path": path, "success": true }))
             }
+            "local/read" => {
+                let path = required_string(&params, "path")?;
+                let offset = params.get("offset").and_then(Value::as_u64).unwrap_or(0);
+                let length = params.get("length").and_then(Value::as_u64);
+                let data = self
+                    .local
+                    .read_file(&path, offset, length)
+                    .map_err(to_plugin_error)?;
+                Ok(json!({
+                    "dataBase64": BASE64_STANDARD.encode(&data),
+                    "size": data.len(),
+                }))
+            }
             "connection/test" => {
                 let profile =
                     ConnectionProfile::from_lifecycle_params(&params).map_err(to_plugin_error)?;

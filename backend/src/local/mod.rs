@@ -36,6 +36,9 @@ pub(crate) const DOWNLOAD_DIR_ENV: &str = "DBX_SSH_DOWNLOAD_DIR";
 /// under the 8 MiB JSON frame, so oversized saves fail with a clean message
 /// instead of a transport-level frame rejection.
 const LOCAL_SAVE_MAX_BYTES: usize = 4 * 1024 * 1024;
+/// Per-call cap for `local/read`; the same frame headroom as saveFile. Pane
+/// uploads loop over chunks through the transfer queue.
+const LOCAL_READ_MAX_BYTES: usize = 4 * 1024 * 1024;
 /// A local directory listing past this is an accident (somebody pointed the
 /// pane at a giant folder); fail loudly instead of pinning the sidecar.
 const MAX_LIST_ENTRIES: usize = 5000;
@@ -169,6 +172,36 @@ impl LocalGateway {
             ));
         }
         remove_tree(path)
+    }
+
+    /// `local/read` — chunked file read for pane-driven uploads. `length`
+    /// defaults to (and is capped at) one frame's worth so the UI can loop.
+    /// Opening follows symlinks; the pane only offers upload for regular
+    /// files, and a directory read fails at the OS.
+    pub(crate) fn read_file(
+        &self,
+        path: &str,
+        offset: u64,
+        length: Option<u64>,
+    ) -> Result<Vec<u8>, String> {
+        use std::io::Read as _;
+        use std::io::Seek as _;
+
+        let path = validate_path(path)?;
+        let mut file =
+            std::fs::File::open(path).map_err(|error| format!("Cannot open '{path}': {error}"))?;
+        if offset > 0 {
+            file.seek(std::io::SeekFrom::Start(offset))
+                .map_err(|error| format!("Cannot read '{path}': {error}"))?;
+        }
+        let limit = length
+            .unwrap_or(LOCAL_READ_MAX_BYTES as u64)
+            .min(LOCAL_READ_MAX_BYTES as u64);
+        let mut bytes = Vec::new();
+        file.take(limit)
+            .read_to_end(&mut bytes)
+            .map_err(|error| format!("Cannot read '{path}': {error}"))?;
+        Ok(bytes)
     }
 
     /// `local/saveFile` — validated name, size-capped bytes, written into
@@ -631,6 +664,38 @@ mod tests {
         assert!(local.mkdir("bad\0path").is_err());
         let long = "a".repeat(MAX_PATH_LEN + 1);
         assert!(local.mkdir(&long).is_err());
+    }
+
+    #[test]
+    fn read_file_returns_requested_slices_and_caps_the_chunk() {
+        let temp = tempfile::tempdir().unwrap();
+        let local = gateway(temp.path(), &[]);
+        let path = temp.path().join("bytes.bin");
+        let data: Vec<u8> = (0..16u8).collect();
+        std::fs::write(&path, &data).unwrap();
+        let path = path.to_str().unwrap();
+
+        assert_eq!(local.read_file(path, 0, Some(4)).unwrap(), vec![0, 1, 2, 3]);
+        assert_eq!(
+            local.read_file(path, 12, None).unwrap(),
+            vec![12, 13, 14, 15],
+            "a read past the end stops at EOF",
+        );
+
+        let big = vec![7u8; LOCAL_READ_MAX_BYTES + 16];
+        std::fs::write(path, &big).unwrap();
+        let chunk = local.read_file(path, 0, None).unwrap();
+        assert_eq!(chunk.len(), LOCAL_READ_MAX_BYTES, "default chunk is capped");
+        assert_eq!(
+            local.read_file(path, 0, Some(u64::MAX)).unwrap().len(),
+            LOCAL_READ_MAX_BYTES,
+            "an oversized request is capped too",
+        );
+
+        assert!(local.read_file("  ", 0, None).is_err());
+        assert!(local
+            .read_file(temp.path().to_str().unwrap(), 0, None)
+            .is_err());
     }
 
     #[test]

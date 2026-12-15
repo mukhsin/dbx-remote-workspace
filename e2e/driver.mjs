@@ -2925,6 +2925,9 @@ const scenarios = {
       savedPaths.push(first.path);
       const savedBytes = Buffer.from(await readFile(first.path));
       assert(savedBytes.equals(payload), "saved bytes must round-trip", first.path);
+      const readBack = await driver.request("local/read", { path: first.path, offset: 3, length: 5 });
+      const readBytes = Buffer.from(String(readBack?.dataBase64 ?? ""), "base64");
+      assert(readBytes.equals(payload.subarray(3, 8)), "local/read must return the requested slice", log.dump(readBack));
       if (caps.downloadsDir !== null) {
         assert(
           path.dirname(first.path) === caps.downloadsDir,

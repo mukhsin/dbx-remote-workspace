@@ -268,6 +268,36 @@ export async function uploadFiles(files: File[]): Promise<void> {
   panes.notice = failed.length ? `${failed.length} upload(s) failed: ${failed[0]}` : `Uploaded ${files.length} file(s)`;
 }
 
+/** Context-menu upload of a file listed in the local pane (left side): the
+ * bytes come through the local seam, since the pane has no DOM File for it.
+ * Small files take the inline write; larger ones ride the chunked queue. */
+export async function uploadLocalEntry(entry: SftpEntry): Promise<void> {
+  if (entry.kind !== "file") return;
+  panes.notice = "";
+  try {
+    const id = connectionId();
+    const localFs = await resolveLocalFs();
+    const size = entry.size ?? 0;
+    const remotePath = joinUploadPath(panes.remote.path, entry.name);
+    if (usesInlineWrite(size)) {
+      const bytes = await localFs.read(entry.uri, 0, size);
+      await sftp.sftpWrite(id, remotePath, bytes);
+    } else {
+      await enqueueUpload({
+        connectionId: id,
+        fileName: entry.name,
+        remotePath,
+        size,
+        readChunk: (offset, length) => localFs.read(entry.uri, offset, length),
+      });
+    }
+    await refreshPane("remote");
+    panes.notice = `Uploaded ${entry.name}`;
+  } catch (error) {
+    panes.notice = `Upload failed: ${entry.name}: ${messageOf(error)}`;
+  }
+}
+
 interface UploadSource {
   file: File;
   relativePath: string;

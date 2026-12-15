@@ -215,6 +215,18 @@ describe("createBrowserLocalFs", () => {
     expect(nested[0].uri).toBe("/zed-dir/deep.txt");
   });
 
+  it("read returns the requested slice of a listed file", async () => {
+    win = installWindow();
+    freshRoot();
+    const fs = createBrowserLocalFs();
+    await fs.saveFile("note.txt", bytesOf("hello world"));
+
+    await expect(fs.read("/note.txt", 6, 5)).resolves.toEqual(bytesOf("world"));
+    await expect(fs.read("/note.txt", 0, 999)).resolves.toEqual(bytesOf("hello world"));
+    await expect(fs.read("/note.txt", 99, 5)).resolves.toHaveLength(0);
+    await expect(fs.read("/", 0, 1)).rejects.toThrow("Cannot read the picked root directory");
+  });
+
   it("mkdir creates nested directories in the picked tree", async () => {
     win = installWindow();
     freshRoot();

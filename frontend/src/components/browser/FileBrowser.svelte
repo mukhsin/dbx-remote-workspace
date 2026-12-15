@@ -11,6 +11,7 @@
     deleteEntry,
     downloadEntry,
     uploadFiles,
+    uploadLocalEntry,
     uploadPickedFolder,
     refreshPane,
     openEntry,
@@ -187,6 +188,7 @@
     y={menu.y}
     onopen={(entry) => openEntry(menu!.side, entry)}
     ondownload={(entry) => void downloadEntry(entry)}
+    onupload={(entry) => void uploadLocalEntry(entry)}
     onrename={(entry) => startRename(menu!.side, entry)}
     ondelete={(entry) => requestDelete(entry, menu!.side)}
     oncopypath={(entry) => copyPath(entry)}

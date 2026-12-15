@@ -15,13 +15,15 @@ import type { SftpEntry, SftpEntryKind } from "../lib/types";
  *   local/mkdir    { path }                        -> { success }
  *   local/rename   { sourcePath, targetPath }      -> { success }
  *   local/delete   { path, recursive? }            -> { success }
+ *   local/read     { path, offset?, length? }      -> { dataBase64, size }  (chunked read for
+ *                      pane-driven uploads; the host caps each chunk at 4 MiB)
  *   local/saveFile { name, dataBase64 }            -> { path, success }  (host picks the
  *                      destination, e.g. the Downloads folder; returns where it stored the file)
  *
  * The mock host implements exactly these methods in memory, so the UI service
  * layer is exercised the same way it will run against the real bridge.
- * Local file reads for uploads are NOT part of this seam in M2: upload sources
- * arrive as DOM File objects (drag-drop, picker), never through the pane.
+ * M2 upload sources arrive as DOM File objects (drag-drop, picker); M5 adds
+ * `read` so the local pane's context menu can upload a listed file directly.
  */
 export interface DesktopLocalFileSystem {
   home(): Promise<string>;
@@ -33,6 +35,9 @@ export interface DesktopLocalFileSystem {
   mkdir(path: string): Promise<void>;
   rename(sourcePath: string, targetPath: string): Promise<void>;
   delete(path: string, recursive: boolean): Promise<void>;
+  /** Reads up to `length` bytes at `offset`. The host caps the chunk so the
+   * JSON frame stays small; callers loop until `size` bytes are read. */
+  read(path: string, offset: number, length: number): Promise<Uint8Array>;
   saveFile(name: string, bytes: Uint8Array): Promise<string>;
 }
 
@@ -49,6 +54,10 @@ export function hostLocalFs(): DesktopLocalFileSystem {
     },
     delete: async (path, recursive) => {
       await invoke("local/delete", { path, recursive });
+    },
+    read: async (path, offset, length) => {
+      const result = await invoke<{ dataBase64: string }>("local/read", { path, offset, length });
+      return decodeBase64(result.dataBase64);
     },
     saveFile: async (name, bytes) =>
       (await invoke<{ path: string }>("local/saveFile", { name, dataBase64: encodeBase64(bytes) })).path,
@@ -312,6 +321,15 @@ export function createBrowserLocalFs(): DesktopLocalFileSystem {
       const parent = await directoryAt(parentUri(path), false);
       await parent.removeEntry(lastName(path), { recursive });
     },
+    read: async (path, offset, length) => {
+      if (!pathSegments(path).length) throw new Error("Cannot read the picked root directory");
+      const parent = await directoryAt(parentUri(path), false);
+      const handle = await parent.getFileHandle(lastName(path));
+      const buffer = await (await handle.getFile()).arrayBuffer();
+      const start = Math.min(Math.max(offset, 0), buffer.byteLength);
+      const end = Math.min(start + Math.max(length, 0), buffer.byteLength);
+      return new Uint8Array(buffer.slice(start, end));
+    },
     saveFile: async (name, bytes) => {
       if (!(window as unknown as PickerWindow).showDirectoryPicker) {
         return anchorDownload(name, bytes);
@@ -330,4 +348,11 @@ function encodeBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + blockSize));
   }
   return btoa(binary);
+}
+
+function decodeBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
 }

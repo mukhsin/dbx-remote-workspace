@@ -10,6 +10,7 @@
     y,
     onopen,
     ondownload,
+    onupload,
     onrename,
     ondelete,
     oncopypath,
@@ -21,6 +22,7 @@
     y: number;
     onopen: (entry: SftpEntry) => void;
     ondownload: (entry: SftpEntry) => void;
+    onupload: (entry: SftpEntry) => void;
     onrename: (entry: SftpEntry) => void;
     ondelete: (entry: SftpEntry) => void;
     oncopypath: (entry: SftpEntry) => void;
@@ -33,6 +35,7 @@
   const items: Array<{ key: MessageKey; run: () => void }> = [
     ...(entry.kind === "directory" || side === "remote" ? [{ key: "browser.menu.open" as MessageKey, run: () => onopen(entry) }] : []),
     ...(side === "remote" && entry.kind !== "directory" ? [{ key: "browser.menu.download" as MessageKey, run: () => ondownload(entry) }] : []),
+    ...(side === "local" && entry.kind === "file" ? [{ key: "browser.menu.upload" as MessageKey, run: () => onupload(entry) }] : []),
     { key: "browser.menu.rename", run: () => onrename(entry) },
     { key: "browser.menu.delete", run: () => ondelete(entry) },
     { key: "browser.menu.copyPath", run: () => oncopypath(entry) },

@@ -14,6 +14,8 @@
 import { MockFsTree } from "./mockFsTree";
 
 export const MOCK_LOCAL_MAX_BYTES = 64 * 1024 * 1024;
+/** Matches the backend `local/read` chunk cap so both lanes behave alike. */
+export const MOCK_LOCAL_READ_MAX_BYTES = 4 * 1024 * 1024;
 const HOME = "/Users/mock";
 
 /** Read the same way mockDbxHost.ts reads its flags. */
@@ -55,6 +57,12 @@ export function createMockLocalFs() {
       tree.delete(String(params.path ?? ""), params.recursive === true);
       return { success: true };
     }
+    if (method === "local/read") {
+      const offset = Number(params.offset ?? 0);
+      const length = Math.min(Number(params.length ?? MOCK_LOCAL_READ_MAX_BYTES), MOCK_LOCAL_READ_MAX_BYTES);
+      const result = tree.read(String(params.path ?? ""), offset, length);
+      return { dataBase64: encodeBase64(result.bytes), size: result.bytes.byteLength };
+    }
     if (method === "local/saveFile") {
       const bytes = decodeBase64(String(params.dataBase64 ?? ""));
       if (tree.totalBytes() + bytes.byteLength > MOCK_LOCAL_MAX_BYTES) {
@@ -76,4 +84,13 @@ function decodeBase64(value: string): Uint8Array {
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
   return bytes;
+}
+
+function encodeBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const blockSize = 0x8000;
+  for (let offset = 0; offset < bytes.byteLength; offset += blockSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + blockSize));
+  }
+  return btoa(binary);
 }
